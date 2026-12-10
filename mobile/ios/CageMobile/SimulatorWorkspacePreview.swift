@@ -28,7 +28,7 @@ enum SimulatorWorkspacePreview {
         let origin = URL(string: "cage-preview://app/")!
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
-        config.applicationNameForUserAgent = "CageMobile/1"
+        config.applicationNameForUserAgent = CageLocale.userAgentApplicationName
         config.setURLSchemeHandler(delegate, forURLScheme: "cage-preview")
         config.userContentController.add(DeviceWebBridge(model: model, id: id, origin: origin), name: "cageDevices")
         config.userContentController.addUserScript(WKUserScript(source: fixture, injectionTime: .atDocumentStart, forMainFrameOnly: true))

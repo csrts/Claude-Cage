@@ -4,6 +4,8 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>zh_CN</string>
+	<key>CFBundleAllowMixedLocalizations</key>
+	<true/>
 	<key>CFBundleDisplayName</key>
 	<string>Cage</string>
 	<key>CFBundleExecutable</key>
@@ -35,6 +37,8 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>扫描电脑上的 Cage 配对二维码。</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>使用面容 ID 解锁 Cage。</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>连接您配置的局域网 Cage 中继。</string>
 	<key>UIApplicationSceneManifest</key>
