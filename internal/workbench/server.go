@@ -115,6 +115,7 @@ type Server struct {
 	terminals                                        terminalManager
 	notifications                                    notificationHub
 	mobileCLI                                        mobileCLIStore
+	mobileUploads                                    mobileCLIUploads
 	conversationMu                                   sync.Mutex
 	conversationDiscovered                           conversationDiscovery       // guarded by conversationMu
 	conversationViews                                map[string]conversationView // guarded by conversationMu
