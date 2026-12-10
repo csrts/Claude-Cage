@@ -1,8 +1,10 @@
 import { setMessages, translate } from "../message-catalog.mjs";
 import { localizeBackendMessage } from "../backend-message.mjs";
 
-export const mobileLocale = typeof location !== "undefined" && location.pathname === "/" &&
-  navigator.userAgent.endsWith(" CageMobile/1 CageLocale/ru") ? "ru" : "zh-CN";
+const localeSuffix = typeof location !== "undefined" && location.pathname === "/" &&
+  navigator.userAgent.match(/ CageMobile\/1 CageLocale\/(ru|en)$/)?.[1];
+
+export const mobileLocale = localeSuffix || "zh-CN";
 
 if (mobileLocale === "ru") {
   const [{ default: desktopRussian }, { default: mobileRussian }] = await Promise.all([
@@ -10,11 +12,17 @@ if (mobileLocale === "ru") {
     import("./ru.json", { with: { type: "json" } }),
   ]);
   setMessages({ ...desktopRussian, ...mobileRussian });
-  document.documentElement.lang = mobileLocale;
+} else if (mobileLocale === "en") {
+  const [{ default: sharedEnglish }, { default: mobileEnglish }] = await Promise.all([
+    import("./en-shared.json", { with: { type: "json" } }),
+    import("./en.json", { with: { type: "json" } }),
+  ]);
+  setMessages({ ...sharedEnglish, ...mobileEnglish });
 }
+if (localeSuffix) document.documentElement.lang = mobileLocale;
 
 export const mobileText = translate;
 
 export function mobileBackendText(message) {
-  return mobileLocale === "ru" ? localizeBackendMessage(message, mobileText) : message;
+  return localeSuffix ? localizeBackendMessage(message, mobileText) : message;
 }
