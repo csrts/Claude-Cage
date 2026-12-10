@@ -1,8 +1,9 @@
 import { mobileText } from "./language.mjs";
 import React, { createContext, memo, useContext, useMemo } from "react";
 import { Marked } from "marked";
-import { Bell, Check, ChevronRight, CircleAlert, Terminal } from "lucide-react";
+import { Bell, Check, ChevronRight, CircleAlert, FileText, Image as Picture, Terminal } from "lucide-react";
 import { ProjectMedia, projectMediaKind, webURL } from "./transcript-media";
+import { splitInboxMessage } from "./share-inbox.mjs";
 import "./transcript.css";
 
 export const TranscriptContext = createContext(null);
@@ -272,6 +273,22 @@ export const MessageBody = memo(function MessageBody({ text }) {
       <Tokens list={tokens} />
     </div>
   );
+});
+
+// Files shared from another app arrive as "@.cage/inbox/<id>-<name>" lines;
+// show them as attachments instead of raw paths. A message that is not in
+// the transcript yet cannot be previewed, as the host serves only files the
+// session mentions.
+export const UserMessageBody = memo(function UserMessageBody({ text, pending = false }) {
+  const { sessionID } = useContext(TranscriptContext);
+  const parts = useMemo(() => splitInboxMessage(text), [text]);
+  if (!parts.some(part => part.type === "file")) return <MessageBody text={text} />;
+  return <>{parts.map((part, i) => part.type === "text" ? <MessageBody key={i} text={part.text} />
+    : part.preview && !pending ? <ProjectMedia key={part.path} reference={part.path} label={part.name} sessionID={sessionID} autoLoad />
+    : <span key={part.path} className="inbox-file" title={part.name}>
+      {part.kind === "image" ? <Picture size={18} aria-hidden="true" /> : <FileText size={18} aria-hidden="true" />}
+      <span>{part.name}</span>
+    </span>)}</>;
 });
 
 export function ToolActivity({ tools }) {
