@@ -64,6 +64,7 @@ final class ConnectionModel: ObservableObject {
     private let trustKey = "independently-verified-host-v1"
     private let linkQueue = DispatchQueue(label: "CageMobile.connection")
     var canForget: Bool { trusted != nil }
+    var trustedHostID: String? { trusted.map {$0.relay + "|" + $0.pin} }
     var canConnect: Bool { !connecting && !needsTrust && !fingerprint.isEmpty && (hasInvitation || hasSaved) }
 
     init() {
@@ -239,6 +240,7 @@ final class ConnectionModel: ObservableObject {
         config.applicationNameForUserAgent = CageLocale.userAgentApplicationName
         let delegate = WorkspaceNavigation(connection.launchURL)
         config.userContentController.add(DeviceWebBridge(model: self, id: id, origin: connection.launchURL), name: "cageDevices")
+        config.userContentController.addScriptMessageHandler(ShareBridge(model: self, id: id, origin: connection.launchURL), contentWorld: .page, name: "cageShare")
         config.userContentController.addUserScript(WKUserScript(source: deviceScript(id), injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let web = WKWebView(frame: .zero, configuration: config)
         web.scrollView.contentInsetAdjustmentBehavior = .never
@@ -280,6 +282,7 @@ final class ConnectionModel: ObservableObject {
         guard let old = devices.first(where: {$0.id == id}) else {return}
         old.webView.stopLoading(); old.webView.navigationDelegate = nil
         old.webView.configuration.userContentController.removeScriptMessageHandler(forName: "cageDevices")
+        old.webView.configuration.userContentController.removeScriptMessageHandler(forName: "cageShare", contentWorld: .page)
         devices.removeAll {$0.id == id}; navigationDelegates.removeValue(forKey: id)
         if selectedDeviceID == id {
             selectedDeviceID = devices.first?.id; session = selectedDevice?.connection
@@ -406,6 +409,7 @@ private final class WorkspaceNavigation: NSObject, WKNavigationDelegate {
               url.user == nil, url.password == nil else {decisionHandler(.cancel); return}
         decisionHandler(.allow)
     }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {ShareInbox.shared.pageLoaded(webView)}
 }
 
 private struct Workspace: UIViewRepresentable {
@@ -801,6 +805,7 @@ struct CageMobileApp: App {
                 .onChange(of: model.showingWorkspace) { _, connected in
                     if connected {pairing = false; showingSettings = false}
                 }
+                .cageShareInbox(model)
                 .onChange(of: model.relay) {model.verified = false}
                 .onChange(of: model.pin) {model.verified = false}
                 .onChange(of: scenePhase) { _, phase in

@@ -22,6 +22,7 @@ enum SimulatorWorkspacePreview {
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             decisionHandler(action.request.url?.scheme == "cage-preview" ? .allow : .cancel)
         }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {ShareInbox.shared.pageLoaded(webView)}
     }
     static func makeWebView(model: ConnectionModel, id: String) -> (web: WKWebView, delegate: Preview) {
         let delegate = Preview()
@@ -31,6 +32,7 @@ enum SimulatorWorkspacePreview {
         config.applicationNameForUserAgent = CageLocale.userAgentApplicationName
         config.setURLSchemeHandler(delegate, forURLScheme: "cage-preview")
         config.userContentController.add(DeviceWebBridge(model: model, id: id, origin: origin), name: "cageDevices")
+        config.userContentController.addScriptMessageHandler(ShareBridge(model: model, id: id, origin: origin), contentWorld: .page, name: "cageShare")
         config.userContentController.addUserScript(WKUserScript(source: fixture, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let view = WKWebView(frame: .zero, configuration: config)
         view.scrollView.contentInsetAdjustmentBehavior = .never
