@@ -760,19 +760,19 @@ extension ShareSnapshot {
         func s(_ id: String, _ zhTitle: String, _ enTitle: String, _ project: String, _ status: String, _ ago: Double) -> Session {
             Session(id: id, title: zh ? zhTitle : enTitle, project: project, status: status, updated: now - ago)
         }
-        let web = "/Users/demo/code/cage-web", relay = "/Users/demo/code/relay", dotfiles = "/home/demo/dotfiles"
-        let mac = Device(id: "preview-mac", name: "MacBook Pro", lastOnline: now - 120, uploads: true,
-                         projects: [.init(path: web, name: "cage-web"), .init(path: relay, name: "relay")], sessions: [
-                            s("demo-login", "修复登录页的样式问题", "Fix login page styles", web, "waiting", 180),
-                            s("demo-settings", "把设置页拆成组件", "Split settings into components", web, "running", 20),
-                            s("demo-deps", "升级依赖", "Upgrade dependencies", web, "done", 26 * 3600),
-                            s("demo-logs", "中继日志轮转", "Relay log rotation", relay, "done", 9 * 86400),
-                         ])
-        let linux = Device(id: "preview-linux", name: zh ? "家里的 Linux" : "Home Linux", lastOnline: now - 20 * 3600, uploads: true,
-                           projects: [.init(path: dotfiles, name: "dotfiles")], sessions: [
-                            s("demo-nvim", "整理 Neovim 配置", "Tidy up the Neovim config", dotfiles, "idle", 21 * 3600),
-                           ])
-        return ShareSnapshot(lastTarget: .init(device: mac.id, session: "demo-login"), devices: [mac, linux])
+        // Projects and sessions mirror SimulatorWorkspacePreview's fixture, so a share reaches a real preview session.
+        let cage = "/示例项目/cage", website = "/示例项目/website"
+        let projects: [Project] = [.init(path: cage, name: "Cage"), .init(path: website, name: zh ? "个人网站" : "Website")]
+        let sessions = [
+            s("preview-ui", "检查移动端界面", "Check the mobile layout", cage, "done", 180),
+            s("preview-approval", "工具审批示例", "Tool approval example", cage, "running", 20),
+            s("preview-website", "调整首页排版", "Adjust the home page layout", website, "done", 26 * 3600),
+        ]
+        let mac = Device(id: "preview-mac", name: zh ? "我的电脑 · 模拟器预览" : "My Computer · Simulator Preview",
+                         lastOnline: now - 120, uploads: true, projects: projects, sessions: sessions)
+        let linux = Device(id: "preview-linux", name: zh ? "Linux 工作站 · 模拟器预览" : "Linux Workstation · Simulator Preview",
+                           lastOnline: now - 20 * 3600, uploads: true, projects: projects, sessions: sessions)
+        return ShareSnapshot(lastTarget: .init(device: mac.id, session: "preview-ui"), devices: [mac, linux])
     }
 }
 
