@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 )
@@ -20,6 +21,12 @@ func mobileUploadTestSession(t *testing.T) (*Server, string, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s, id := mobileUploadTestSessionAt(t, s, project)
+	return s, project, id
+}
+
+func mobileUploadTestSessionAt(t *testing.T, s *Server, project string) (*Server, string) {
+	t.Helper()
 	if err := writePrivate(filepath.Join(s.profile, "environment.json"), map[string]string{"directory": project}); err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +37,16 @@ func mobileUploadTestSession(t *testing.T) (*Server, string, string) {
 	if _, err := s.mobileCLI.create(s.profile, project, id); err != nil {
 		t.Fatal(err)
 	}
-	return s, project, id
+	return s, id
+}
+
+// uploadSmall uploads data in one chunk and returns the project-relative path.
+func uploadSmall(t *testing.T, s *Server, id, name string, data []byte) string {
+	t.Helper()
+	upload := uploadOp(t, s, id, map[string]any{"op": "start", "size": len(data), "name": name}, 200)["upload_id"].(string)
+	uploadOp(t, s, id, map[string]any{"op": "chunk", "upload_id": upload, "offset": 0, "data": base64.StdEncoding.EncodeToString(data)}, 200)
+	rel, _ := uploadOp(t, s, id, map[string]any{"op": "finish", "upload_id": upload}, 200)["path"].(string)
+	return rel
 }
 
 func uploadOp(t *testing.T, s *Server, id string, body map[string]any, status int) map[string]any {
@@ -204,13 +220,17 @@ func TestSanitizeUploadName(t *testing.T) {
 		{`C:\Users\me\report.pdf`, "report.pdf"},
 		{".bashrc", "bashrc"},
 		{"...hidden.txt", "hidden.txt"},
-		{"a\x00b\nc\u202e.txt", "abc.txt"},
+		{"a\x00b\nc\u202e.txt", "ab_c.txt"},
 		{"what?:*.md", "what___.md"},
 		{"", "file"},
 		{"..", "file"},
 		{"/", "file"},
 		{".png", "png"},
-		{" spaced name .txt ", "spaced name.txt"},
+		{" spaced name .txt ", "spaced_name.txt"},
+		{"My Doc.pdf", "My_Doc.pdf"},
+		{"tab\there.txt", "tab_here.txt"},
+		{"no\u00a0break\u3000wide.txt", "no_break_wide.txt"},
+		{"\u00a0\t.txt", "txt"},
 		{"trailing...", "trailing"},
 		{"bad\xffutf8.txt", "badutf8.txt"},
 		{strings.Repeat("a", 300) + ".tar", strings.Repeat("a", 96) + ".tar"},
@@ -227,3 +247,110 @@ func TestSanitizeUploadName(t *testing.T) {
 }
 
 func utf8Valid(s string) bool { return strings.ToValidUTF8(s, "\uFFFD") == s }
+
+func TestMobileCLIUploadWhitespaceName(t *testing.T) {
+	s, _, id := mobileUploadTestSession(t)
+	rel := uploadSmall(t, s, id, "My Doc.pdf", []byte("pdf"))
+	if !strings.HasSuffix(rel, "-My_Doc.pdf") || strings.ContainsFunc(rel, unicode.IsSpace) {
+		t.Fatalf("path %q is not @-mention safe", rel)
+	}
+}
+
+// A project reached through a linked directory (macOS /tmp -> /private/tmp,
+// a linked home folder) still receives files, inside the real folder.
+func TestMobileCLIUploadProjectUnderLinkedDirectory(t *testing.T) {
+	real, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(real, "proj"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "linked")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip("symlinks unavailable:", err)
+	}
+	project := filepath.Join(link, "proj")
+	s, id := mobileUploadTestSessionAt(t, testServer(t), project)
+	rel := uploadSmall(t, s, id, "note.txt", []byte("hello"))
+	if got, err := os.ReadFile(filepath.Join(real, "proj", filepath.FromSlash(rel))); err != nil || string(got) != "hello" {
+		t.Fatalf("file not written to the real project: %q %v", got, err)
+	}
+
+	// The project folder itself turning into a link is still refused.
+	moved := filepath.Join(real, "moved")
+	if err := os.Mkdir(moved, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	swapped := filepath.Join(real, "swapped")
+	if err := os.Symlink(moved, swapped); err != nil {
+		t.Fatal(err)
+	}
+	s2, id2 := mobileUploadTestSessionAt(t, testServer(t), filepath.Join(link, "swapped"))
+	upload := uploadOp(t, s2, id2, map[string]any{"op": "start", "size": 1, "name": "a.txt"}, 200)["upload_id"].(string)
+	uploadOp(t, s2, id2, map[string]any{"op": "chunk", "upload_id": upload, "offset": 0, "data": "eA=="}, 200)
+	uploadOp(t, s2, id2, map[string]any{"op": "finish", "upload_id": upload}, 409)
+	if _, err := os.Stat(filepath.Join(moved, ".cage")); !os.IsNotExist(err) {
+		t.Fatal("upload followed a linked project folder")
+	}
+}
+
+func TestMobileCLIUploadPrunesOldInboxFiles(t *testing.T) {
+	s, project, id := mobileUploadTestSession(t)
+	fresh := uploadSmall(t, s, id, "fresh.txt", []byte("new"))
+	inbox := filepath.Join(project, ".cage", "inbox")
+	old := time.Now().Add(-mobileUploadInboxMaxAge - time.Hour)
+	stale := filepath.Join(inbox, "deadbeef-old.txt")
+	if err := os.WriteFile(stale, []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// An old directory and an old link (to a file outside the inbox) are left alone.
+	staleDir := filepath.Join(inbox, "olddir")
+	if err := os.Mkdir(staleDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(project, "keep.txt")
+	if err := os.WriteFile(outside, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	staleLink := filepath.Join(inbox, "oldlink")
+	linked := os.Symlink(outside, staleLink) == nil
+	for _, p := range []string{stale, staleDir, outside, filepath.Join(inbox, ".gitignore")} {
+		if err := os.Chtimes(p, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	upload := uploadOp(t, s, id, map[string]any{"op": "start", "size": 1, "name": "a.txt"}, 200)["upload_id"].(string)
+	uploadOp(t, s, id, map[string]any{"op": "cancel", "upload_id": upload}, 200)
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Fatal("stale inbox file was not removed")
+	}
+	for _, p := range []string{filepath.Join(project, filepath.FromSlash(fresh)), staleDir, outside, filepath.Join(inbox, ".gitignore")} {
+		if _, err := os.Stat(p); err != nil {
+			t.Fatalf("%s was removed: %v", p, err)
+		}
+	}
+	if linked {
+		if _, err := os.Lstat(staleLink); err != nil {
+			t.Fatal("inbox link was removed")
+		}
+	}
+
+	// An inbox that is a link is never entered.
+	elsewhere := t.TempDir()
+	victim := filepath.Join(elsewhere, "victim.txt")
+	if err := os.WriteFile(victim, []byte("v"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Chtimes(victim, old, old)
+	if err := os.RemoveAll(inbox); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere, inbox); err != nil {
+		t.Skip("symlinks unavailable:", err)
+	}
+	pruneMobileUploadInbox(project, time.Now())
+	if _, err := os.Stat(victim); err != nil {
+		t.Fatal("pruning followed a linked inbox")
+	}
+}

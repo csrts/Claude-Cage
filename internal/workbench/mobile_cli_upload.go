@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -39,6 +40,8 @@ const (
 	mobileUploadFallbackName  = "file"
 	mobileUploadTempPattern   = "cage-mobile-upload-*"
 	mobileUploadShortIDLength = 8
+	mobileUploadInboxMaxAge   = 7 * 24 * time.Hour
+	mobileUploadPruneLimit    = 1000
 )
 
 // mobileUploadIdle removes an upload the phone abandoned. A variable for tests.
@@ -150,7 +153,9 @@ func (m *mobileCLIUploads) start(session, name string, size int64) (*mobileCLIUp
 
 // sanitizeUploadName keeps only a plain base name a phone suggested: no
 // directories, control characters, leading dots or reserved characters, at
-// most mobileUploadNameLimit bytes with its extension preserved.
+// most mobileUploadNameLimit bytes with its extension preserved. Whitespace
+// becomes "_": the phone references the file as "@<path>", and Claude Code's
+// @-mentions end at the first whitespace.
 func sanitizeUploadName(raw string) string {
 	raw = strings.ToValidUTF8(raw, "")
 	raw = strings.ReplaceAll(raw, `\`, "/")
@@ -160,11 +165,13 @@ func sanitizeUploadName(raw string) string {
 	var b strings.Builder
 	for _, r := range raw {
 		switch {
+		case unicode.IsSpace(r):
+			// Before the control check: tabs and newlines are both. Spaces
+			// stay until the trimming below, then become "_".
+			b.WriteRune(' ')
 		case unicode.IsControl(r) || r == utf8.RuneError || unicode.Is(unicode.Cf, r):
 		case strings.ContainsRune(`<>:"|?*`, r):
 			b.WriteRune('_')
-		case unicode.IsSpace(r):
-			b.WriteRune(' ')
 		default:
 			b.WriteRune(r)
 		}
@@ -188,7 +195,7 @@ func sanitizeUploadName(raw string) string {
 	if stem == "" {
 		stem = mobileUploadFallbackName
 	}
-	return stem + ext
+	return strings.ReplaceAll(stem+ext, " ", "_")
 }
 
 func (s *Server) mobileSessionUpload(w http.ResponseWriter, r *http.Request) {
@@ -244,6 +251,7 @@ func (s *Server) mobileSessionUpload(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
+		pruneMobileUploadInbox(view.Workspace, time.Now())
 		jsonReply(w, map[string]any{"upload_id": up.id, "chunk_size": mobileUploadChunkSize})
 
 	case "chunk":
@@ -311,8 +319,8 @@ func (s *Server) mobileSessionUpload(w http.ResponseWriter, r *http.Request) {
 // the session sees the same project-relative path.
 func (s *Server) placeMobileUpload(workspace string, up *mobileCLIUpload) (string, int, error) {
 	changed := errors.New("项目目录已变化，请重新打开项目。")
-	canonical, err := paths.Real(workspace)
-	if err != nil || !paths.Equal(canonical, paths.Host(workspace)) {
+	canonical, ok := mobileUploadProjectRoot(workspace)
+	if !ok {
 		return "", http.StatusConflict, changed
 	}
 	root, err := os.OpenRoot(canonical)
@@ -358,4 +366,66 @@ func (s *Server) placeMobileUpload(workspace string, up *mobileCLIUpload) (strin
 		return rel, 0, nil
 	}
 	return "", http.StatusConflict, unavailable
+}
+
+// mobileUploadProjectRoot is the project folder's canonical path, and whether
+// it still is the folder the project was granted as. A project reached through
+// a linked ancestor (macOS /tmp -> /private/tmp, a linked home) is accepted:
+// only the project folder itself must not have become a link, as moving the
+// project away and linking elsewhere would make the host write somewhere the
+// session does not see. os.Root then confines writes to the canonical folder.
+func mobileUploadProjectRoot(workspace string) (string, bool) {
+	canonical, err := paths.Real(workspace)
+	if err != nil {
+		return "", false
+	}
+	if paths.Equal(canonical, paths.Host(workspace)) {
+		return canonical, true
+	}
+	info, err := os.Lstat(workspace)
+	if err != nil || !info.IsDir() || info.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
+		return "", false
+	}
+	parent, err := paths.Real(filepath.Dir(workspace))
+	if err != nil || !paths.Equal(canonical, paths.Join(parent, filepath.Base(workspace))) {
+		return "", false
+	}
+	return canonical, true
+}
+
+// pruneMobileUploadInbox removes shared files older than a week from the
+// project's inbox, best effort. Links are never followed: the inbox and its
+// parent must be real directories, and only regular files are removed.
+func pruneMobileUploadInbox(workspace string, now time.Time) {
+	canonical, ok := mobileUploadProjectRoot(workspace)
+	if !ok {
+		return
+	}
+	root, err := os.OpenRoot(canonical)
+	if err != nil {
+		return
+	}
+	defer root.Close()
+	for _, dir := range []string{path.Dir(mobileUploadInbox), mobileUploadInbox} {
+		if info, err := root.Lstat(dir); err != nil || !info.IsDir() || info.Mode()&fs.ModeSymlink != 0 {
+			return
+		}
+	}
+	inbox, err := root.Open(mobileUploadInbox)
+	if err != nil {
+		return
+	}
+	entries, _ := inbox.ReadDir(mobileUploadPruneLimit)
+	_ = inbox.Close()
+	for _, entry := range entries {
+		if entry.Name() == ".gitignore" || !entry.Type().IsRegular() {
+			continue
+		}
+		rel := mobileUploadInbox + "/" + entry.Name()
+		info, err := root.Lstat(rel)
+		if err != nil || !info.Mode().IsRegular() || now.Sub(info.ModTime()) < mobileUploadInboxMaxAge {
+			continue
+		}
+		_ = root.Remove(rel)
+	}
 }
