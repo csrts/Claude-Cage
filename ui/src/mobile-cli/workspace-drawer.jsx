@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronRight, FolderOpen, Globe2, LoaderCircle, LogOut, Monitor, Plus, Settings, Sparkles } from "lucide-react";
 import { InlineSelect } from "./inline-select";
 import { SessionRow, sortSessions } from "./session-row";
+import { hostState } from "./session-changes.mjs";
 
 export const workspaceTools = [
   {id:"browser", name:mobileText("浏览器"), icon:Globe2},
@@ -30,9 +31,16 @@ export function CodeNavigation({catalog, project, sessions, current, creating, o
 
 // Sidebar status line for a session row: the dot tone and a word, never colour alone.
 export function sessionStatus(session, waiting, formatTime) {
-  if (session.paused) return {tone:"warn", label:mobileText("已暂停")};
+  if (session.paused) return {tone:"idle", label:mobileText("已暂停")};
   // session.state comes from hosts that report it (running/waiting/done/error/idle); older hosts only set active.
-  if (waiting || session.state === "waiting") return {tone:"warn", label:mobileText("等待审批")};
+  const state = hostState(session);
+  if (state) {
+    if (state === "waiting") return {tone:"warn", label:mobileText("等待审批")};
+    if (state === "running") return {tone:"live", label:mobileText("正在运行")};
+    if (state === "error") return {tone:"error", label:mobileText("出错")};
+    return {tone:"idle", label:formatTime(session.state_since || session.updated_at) || mobileText("就绪")};
+  }
+  if (waiting) return {tone:"warn", label:mobileText("等待审批")};
   if (session.state === "running" || session.active || session.running) return {tone:"live", label:mobileText("正在运行")};
   return {tone:"idle", label:formatTime(session.updated_at) || mobileText("就绪")};
 }

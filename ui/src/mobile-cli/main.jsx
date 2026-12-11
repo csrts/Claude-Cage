@@ -17,9 +17,11 @@ import { PausedSession } from "../paused-session";
 import { useTranslation } from "../interface-language.mjs";
 import "./mobile.css";
 import { IconHints } from "../icon-hints.jsx";
-import { MessageBody, ToolActivity, TranscriptContext, UserMessageBody } from "./transcript";
+import { MessageBody, ToolActivity, ToolChanges, TranscriptContext, UserMessageBody } from "./transcript";
 import { ShareToast, useShareInbox, useShareOutbox } from "./share-session";
 import { ChatHeaderExtras } from "./chat-header-extras";
+import { ChangesPage, useSessionChanges } from "./session-changes-view";
+import { hostFeatures, hostState } from "./session-changes.mjs";
 
 const labels = {
 	queued: mobileText("消息已送达"),
@@ -50,8 +52,16 @@ function saveRoute(next, push) {
   history[push ? "pushState" : "replaceState"]({ ...history.state, cageCLI: next }, "");
 }
 
-function statusLabel(value, awaitingApproval, paused) {
-  return paused ? mobileText("已暂停") : awaitingApproval ? mobileText("等待审批") : labels[value] || mobileText("就绪");
+const stateLabels = {
+  running: mobileText("正在运行"), waiting: mobileText("等待审批"), done: mobileText("已完成"), error: mobileText("出错"), idle: mobileText("就绪"),
+};
+// Header status: the host's `state` when it reports one, else the last turn.
+function statusLabel(session) {
+  const last = session.turns?.at(-1);
+  if (session.paused) return mobileText("已暂停");
+  const state = hostState(session);
+  if (state) return stateLabels[state];
+  return last?.status === "running" && last.approval ? mobileText("等待审批") : labels[last?.status] || mobileText("就绪");
 }
 function Notice({ children, onRetry, label = mobileText("重新读取") }) {
   return <div className="notice" role="alert">{children}
@@ -195,14 +205,16 @@ function App() {
     });
     setCatalog((old) => {
       if (!old) return old;
-      const { id, workspace, title, revision, updated_at, generation, pinned, custom_title, metadata_set, active, paused } = snapshot;
+      const { id, workspace, title, revision, updated_at, generation, pinned, custom_title, metadata_set, active, paused, state, waiting_tool, state_since } = snapshot;
       if (archivedSessions.current.has(id)) return old;
       const previous = old.sessions.find((s) => s.id === id);
-      if (previous && previous.generation === generation && (previous.revision > revision || previous.revision === revision && previous.paused === paused)) return old;
-      return { ...old, sessions: [{ ...previous, id, workspace, title, revision, updated_at, generation, pinned, custom_title, metadata_set, active, paused }, ...old.sessions.filter((s) => s.id !== id)] };
+      if (previous && previous.generation === generation && (previous.revision > revision || previous.revision === revision && previous.paused === paused && previous.state === state && previous.waiting_tool === waiting_tool)) return old;
+      const states = state === undefined ? {} : { state, waiting_tool, state_since };
+      return { ...old, sessions: [{ ...previous, id, workspace, title, revision, updated_at, generation, pinned, custom_title, metadata_set, active, paused, ...states }, ...old.sessions.filter((s) => s.id !== id)] };
     });
   }, []);
   const projects = catalog?.projects || [];
+  const features = useMemo(() => hostFeatures(catalog), [catalog?.changes, catalog?.usage, catalog?.states]);
   const project = projects.find((p) => p.path === current.project || p.folders?.includes(current.project)) || projects[0];
   const sessions = catalog?.sessions.filter((s) => (project?.folders || [project?.path]).includes(s.workspace))
     .sort(sortSessions) || [];
@@ -393,7 +405,7 @@ function App() {
               onBack={leaveDisplay} onReopen={() => selectTool(current.tool, false, openBrowserRequest.current?.url)} />
           : session
             ? <Chat key={session} id={session} drafts={drafts.current} ready={catalog.ready} visible={visible} refresh={refresh}
-              headerSlot={phoneWorkspace ? headerSlot : null} wide={wideWorkspace}
+              headerSlot={phoneWorkspace ? headerSlot : null} wide={wideWorkspace} features={features}
               projectName={workspace => (projects.find(p => (p.folders || [p.path]).includes(workspace)) || project)?.name || ""}
               outgoing={shareOutgoing?.session === session ? shareOutgoing : null}
               onOpenWeb={url => selectTool("browser", true, url)} onDenied={restricted} onMissing={missingSession} onSnapshot={updateSession} onBack={phoneWorkspace ? undefined : () => open(current.project)} />
@@ -409,7 +421,7 @@ function App() {
   </main>;
 }
 
-function Chat({ id, drafts, ready, visible, refresh, headerSlot, wide, projectName, outgoing, onOpenWeb, onDenied, onMissing, onSnapshot, onBack }) {
+function Chat({ id, drafts, ready, visible, refresh, headerSlot, wide, features, projectName, outgoing, onOpenWeb, onDenied, onMissing, onSnapshot, onBack }) {
   const tr = useTranslation();
   const [session, setSession] = useState(null);
   const [readError, setReadError] = useState("");
@@ -440,7 +452,13 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, wide, projectNa
   const submission = useRef(drafts.get(id)?.pending || null);
   const actionBusy = useRef(false);
   const transcript = useRef(null);
-  const transcriptContext = useMemo(() => ({sessionID:id, openWeb:onOpenWeb}), [id, onOpenWeb]);
+  const changes = useSessionChanges(id, session, features?.changes);
+  // The "本次改动" page: null, or {path} to scroll to ("" = top).
+  const [changesView, setChangesView] = useState(null);
+  const refreshChanges = changes.refresh;
+  const openChanges = useCallback(path => { setChangesView({path: path || ""}); refreshChanges(); }, [refreshChanges]);
+  const transcriptContext = useMemo(() => ({sessionID:id, openWeb:onOpenWeb, changes:features?.changes ? changes.data : null, openChanges:features?.changes ? openChanges : null}),
+    [id, onOpenWeb, features?.changes, changes.data, openChanges]);
   const composerInput = useRef(null);
   const follow = useRef(true);
   const last = session?.turns?.at(-1);
@@ -848,11 +866,11 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, wide, projectNa
       {onBack && <button type="button" className="icon-button" aria-label={mobileText("返回会话列表")} onClick={onBack}><ArrowLeft size={18} /></button>}
       <div className="chat-title">
         <h1 title={session?.workspace ? `${chatTitle} — ${session.workspace}` : chatTitle}>{chatTitle}</h1>
-        {session && <small role="status">{[projectName?.(session.workspace), statusLabel(last?.status, last?.status === "running" && last.approval, session.paused)].filter(Boolean).join(" · ")}</small>}
+        {session && <small role="status">{[projectName?.(session.workspace), statusLabel(session)].filter(Boolean).join(" · ")}</small>}
       </div>
     </div>
     {session && <SessionAccount id={id} request={request} paused={session.paused} onChanged={() => setReload(n => n + 1)} inline minimal />}
-    <ChatHeaderExtras session={session} wide={wide} />
+    <ChatHeaderExtras session={session} wide={wide} features={features} changes={changes.data} onChanges={() => openChanges("")} />
   </>;
   return <>
     {headerSlot ? createPortal(headerContent, headerSlot) : <section className="chat-header chat-header--bar">{headerContent}</section>}
@@ -869,6 +887,7 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, wide, projectNa
         <article className="message user" aria-label={mobileText("你的消息")}><UserMessageBody text={turn.prompt} /></article>
         <article className="message" aria-label={mobileText("回复")}>
           <ToolActivity tools={turn.tools} />
+          <ToolChanges tools={turn.tools} />
           {turn.text && <MessageBody text={turn.text} />}
           {turn.truncated && <p className="note">{mobileText("本轮输出超过记录上限，仅显示已保存的部分。")}</p>}
           {!turn.text && !turn.approval && active(turn.status) && <p className="note">{mobileText("等待输出…")}</p>}
@@ -917,6 +936,8 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, wide, projectNa
         {(!running || draft.trim()) && <button type="submit" className="composer-action" aria-label={willQueue ? mobileText("加入待发队列") : mobileText("发送")} title={willQueue ? mobileText("加入待发队列") : mobileText("发送")} disabled={!ready || !session || session.single_turn || session.paused || session.can_send === false || !draft.trim()}><ArrowUp size={21} /></button>}
       </div>
     </form>
+    {changesView && <ChangesPage changes={changes.data} error={changes.error} loading={changes.loading} focus={changesView.path} wide={wide}
+      onBack={() => setChangesView(null)} onRetry={refreshChanges} />}
   </>;
 }
 
