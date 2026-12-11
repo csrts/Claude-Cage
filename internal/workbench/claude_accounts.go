@@ -135,6 +135,7 @@ type claudeAccountManager struct {
 	noticesKey      string
 	noticesAt       time.Time
 	noticesFetching bool
+	mobileUsageAt   map[string]time.Time // Last quota check started by a phone, by subject.
 }
 
 type claudeRefresh struct {

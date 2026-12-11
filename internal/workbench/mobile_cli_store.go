@@ -43,6 +43,10 @@ type mobileSummary struct {
 	Deleting      bool      `json:"deleting,omitempty"`
 	Revision      uint64    `json:"revision"`
 	UpdatedAt     time.Time `json:"updated_at"`
+	// State, WaitingTool and StateSince: see deriveSessionState.
+	State       string    `json:"state,omitempty"`
+	WaitingTool string    `json:"waiting_tool,omitempty"`
+	StateSince  time.Time `json:"state_since,omitzero"`
 }
 type mobileTurn struct {
 	Tools       []cliconversation.ToolActivity `json:"tools,omitempty"`
@@ -80,6 +84,16 @@ type mobileSession struct {
 	AcknowledgedRequestID string       `json:"acknowledged_request_id,omitempty"`
 	TerminalAvailable     bool         `json:"terminal_available,omitempty"`
 	DesktopTerminalID     string       `json:"desktop_terminal_id,omitempty"`
+	// Token counters summed over the session transcript (terminal sessions;
+	// absent until the guest has reported them).
+	Usage *sessionUsage `json:"usage,omitempty"`
+}
+
+type sessionUsage struct {
+	Input      int64 `json:"input"`
+	Output     int64 `json:"output"`
+	CacheRead  int64 `json:"cache_read"`
+	CacheWrite int64 `json:"cache_write"`
 }
 type mobileRecord struct {
 	mobileSession
@@ -99,6 +113,9 @@ type mobileRecord struct {
 	Switch           *claudeAccountSwitch `json:"switch,omitempty"`
 	Executions       []claudeExecution    `json:"executions,omitempty"`
 	ResumeTranscript string               `json:"resume_transcript,omitempty"`
+	// Tool of the guest's first pending approval in a terminal session, as
+	// last reported by discovery or a session view.
+	ApprovalTool string `json:"approval_tool,omitempty"`
 }
 
 type claudeExecution struct {
@@ -162,6 +179,101 @@ func mobileRecordPath(profile, id string) string {
 func (record *mobileRecord) changed() {
 	record.Revision++
 	record.UpdatedAt = time.Now().UTC()
+	record.refreshState(record.UpdatedAt, record.UpdatedAt)
+}
+
+// Session states, shared by list rows, the session view and notifications:
+//
+//	running  a turn is in progress: queued, running or stopping (for a terminal
+//	         session, the guest reports the CLI busy)
+//	waiting  a tool call waits for approval; waiting_tool names the tool
+//	done     the last turn finished normally
+//	error    the last turn failed: CLI or API error, account failure (the
+//	         StopFailure hook), or interrupted by a service restart / lost send
+//	idle     no turns yet, archived, or the last turn was stopped by the user
+//
+// state_since is when the session entered this state (RFC 3339). It changes
+// only on a state transition or when a different tool begins waiting.
+func deriveSessionState(in sessionStateInput) (state, tool string) {
+	if in.Archived {
+		return "idle", ""
+	}
+	var status string
+	var approval *mobileApproval
+	if in.Last != nil {
+		status, approval = in.Last.Status, in.Last.Approval
+	}
+	if in.Terminal {
+		// Persisted terminal turns are only as fresh as the last opened view;
+		// discovery keeps the busy and approval flags current for the list.
+		switch {
+		case in.ApprovalTool != "" && in.Active:
+			return "waiting", in.ApprovalTool
+		case in.Active:
+			return "running", ""
+		case in.AccountFailure != "":
+			return "error", ""
+		case status == "queued" && in.Running:
+			return "running", "" // Sent from a phone, not yet submitted by the CLI.
+		}
+		if status == "running" || status == "stopping" {
+			status = "completed"
+		}
+	} else {
+		switch {
+		case approval != nil && (status == "running" || status == "stopping"):
+			return "waiting", approval.Tool
+		case status == "running" || status == "stopping" || status == "queued":
+			return "running", ""
+		}
+	}
+	switch status {
+	case "failed", "interrupted":
+		return "error", ""
+	case "stopped":
+		return "idle", ""
+	case "completed":
+		return "done", ""
+	case "":
+		if in.Terminal && in.HasHistory {
+			return "done", ""
+		}
+	}
+	return "idle", ""
+}
+
+type sessionStateInput struct {
+	Archived       bool
+	Terminal       bool
+	Active         bool   // terminal: guest reports a busy turn or pending approval
+	Running        bool   // terminal: the CLI process is running
+	ApprovalTool   string // terminal: tool of the guest's first pending approval
+	AccountFailure string
+	HasHistory     bool // terminal: a transcript exists although no turns are loaded
+	Last           *mobileTurn
+}
+
+func (record *mobileRecord) sessionState() (string, string) {
+	input := sessionStateInput{Archived: record.Archived || record.Deleted, Terminal: record.Terminal, Active: record.Active, Running: record.TerminalRunning,
+		ApprovalTool: record.ApprovalTool, AccountFailure: record.AccountFailure, HasHistory: record.Resume}
+	if n := len(record.Turns); n > 0 {
+		input.Last = &record.Turns[n-1]
+	}
+	return deriveSessionState(input)
+}
+
+// refreshState records a state transition observed at now. A finished state
+// is dated by the record's last activity (finished) when polling saw it late.
+func (record *mobileRecord) refreshState(now, finished time.Time) {
+	state, tool := record.sessionState()
+	if state == record.State && tool == record.WaitingTool && !record.StateSince.IsZero() {
+		return
+	}
+	since := now
+	if (state == "done" || state == "error" || state == "idle") && !finished.IsZero() && !finished.After(now) && finished.After(record.StateSince) {
+		since = finished
+	}
+	record.State, record.WaitingTool, record.StateSince = state, tool, since.UTC().Truncate(time.Second)
 }
 func (record *mobileRecord) summary() mobileSummary {
 	view := record.mobileSummary
@@ -237,6 +349,8 @@ func (m *mobileCLIStore) record(profile, id string) (*mobileRecord, error) {
 		}
 	}
 	record.Generation = m.epochLocked()
+	// Records written before states existed are dated by their last change.
+	record.refreshState(record.UpdatedAt, record.UpdatedAt)
 	if n := len(record.Turns); n > 0 && !record.Terminal {
 		turn := &record.Turns[n-1]
 		if turn.Status == "running" || turn.Status == "stopping" {

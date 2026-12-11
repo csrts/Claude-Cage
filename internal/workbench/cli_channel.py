@@ -1,10 +1,12 @@
 # Guest-side Claude terminal discovery and authenticated local channel bridge.
 import contextlib
+import difflib
 import hashlib
 import json
 import mmap
 import os
 from pathlib import Path
+import posixpath
 import re
 import runpy
 import shlex
@@ -332,7 +334,34 @@ def session_transcript(config, session_id):
     return None
 
 
-def transcript(path):
+USAGE_FIELDS = (("input", "input_tokens"), ("output", "output_tokens"),
+                ("cache_read", "cache_read_input_tokens"), ("cache_write", "cache_creation_input_tokens"))
+
+
+def add_usage(counters, row):
+    # Same accounting as token_usage.py: one API response can be split across
+    # several transcript rows that repeat message.usage; keep each counter's
+    # maximum per message.id and never count a synthetic message.
+    message = row.get("message")
+    if row.get("type") != "assistant" or not isinstance(message, dict) or message.get("model") == "<synthetic>":
+        return
+    usage = message.get("usage")
+    key = message.get("id") or row.get("uuid")
+    if not isinstance(usage, dict) or not isinstance(key, str) or not 1 <= len(key) <= 256:
+        return
+    values = [usage.get(field, 0) for _, field in USAGE_FIELDS]
+    if any(type(n) is not int or not 0 <= n <= 10**12 for n in values):
+        return
+    previous = counters.get(key)
+    counters[key] = [max(a, b) for a, b in zip(previous, values)] if previous else values
+
+
+def usage_total(counters):
+    totals = [sum(column) for column in zip(*counters.values())] if counters else [0] * len(USAGE_FIELDS)
+    return {name: total for (name, _), total in zip(USAGE_FIELDS, totals)}
+
+
+def transcript(path, usage=None):
     turns, seen, workspace, custom_title, auto_title = [], set(), "", "", ""
     if not path or not path.is_file() or path.is_symlink():
         return turns, workspace, "", seen
@@ -346,6 +375,8 @@ def transcript(path):
                 continue
             if not isinstance(row, dict) or row.get("isSidechain"):
                 continue
+            if usage is not None:
+                add_usage(usage, row)
             workspace = row.get("cwd") or workspace
             if row.get("type") == "custom-title":
                 custom_title = row.get("customTitle") or custom_title
@@ -416,15 +447,15 @@ def observed_status(config, session_id, status):
 def view(config, session_id, path=None):
     connection, state = connection_for(session_id, config)
     path = path or session_transcript(config, session_id)
-    turns, workspace, title, received = transcript(path)
+    counters = {}
+    turns, workspace, title, received = transcript(path, counters)
     native_history = bool(turns)
     # The target creates a JSONL header before writing the resumed history.
     # Keep showing the frozen source until that first target turn is readable.
-    if not native_history and state.get("resume_transcript"):
-        frozen = Path(state["resume_transcript"])
-        if frozen.parent.parent == ROOT.parent / "cli-account-switches" and frozen.name == "history.jsonl":
-            path = frozen
-            turns, workspace, title, received = transcript(path)
+    if not native_history and frozen_transcript(state):
+        path = frozen_transcript(state)
+        counters = {}
+        turns, workspace, title, received = transcript(path, counters)
     has_history = bool(turns)
     if connection and any(sent["id"] in received for sent in state.get("sent", [])):
         # The hook holding this lock may be stopped with the rest of the
@@ -480,7 +511,277 @@ def view(config, session_id, path=None):
             "workspace": workspace or state.get("workspace", ""), "title": title or queued_title or "Claude Code",
             "updated_at": modified, "turns": turns, "running": running, "paused": status == "paused", "active": bool(managed and (state.get("busy") or state.get("approvals"))), "channel_ready": bool(channel), "can_send": bool(channel and not state.get("resume_task")), "has_history": has_history, "history_truncated": shortened,
             "connection_notice": "" if channel else notice, "account_failure": state.get("account_failure", ""),
-            "resume_pending": bool(state.get("resume_task")), "native_history": native_history}
+            "resume_pending": bool(state.get("resume_task")), "native_history": native_history,
+            "waiting_tool": waiting_tool(state) if managed else "", "usage": usage_total(counters)}
+
+
+def frozen_transcript(state):
+    value = state.get("resume_transcript")
+    if not isinstance(value, str) or not value:
+        return None
+    frozen = Path(value)
+    if frozen.parent.parent == ROOT.parent / "cli-account-switches" and frozen.name == "history.jsonl":
+        return frozen
+    return None
+
+
+# File changes of one session, read only from its transcript. Claude Code
+# records each Edit, MultiEdit, Write and NotebookEdit call with its arguments
+# and, in toolUseResult, a structuredPatch of the applied change. Workspace
+# files themselves are never read.
+CHANGE_CONTEXT = 3
+CHANGE_FILE_LINES = 400
+CHANGE_FILE_BYTES = 64 << 10
+CHANGE_TOTAL_BYTES = 512 << 10
+CHANGE_FILES = 300
+CHANGE_LINE_BYTES = 2 << 10
+CHANGE_DIFF_CELLS = 4_000_000
+
+
+def change_path(value, root):
+    # Paths are compared as text in the guest's own syntax; anything outside
+    # the granted root (or relative traversal out of it) is ignored.
+    if not isinstance(value, str) or not value or "\x00" in value or not root:
+        return None
+    if os.name == "nt":
+        value, root = value.replace("\\", "/"), root.replace("\\", "/")
+    root = posixpath.normpath(root)
+    path = posixpath.normpath(value if posixpath.isabs(value) or re.match(r"^[A-Za-z]:/", value) else posixpath.join(root, value))
+    if path == root or not workspace_within(path, root):
+        return None
+    return path[len(root.rstrip("/")) + 1:]
+
+
+def patch_lines(hunk):
+    old, new = hunk.get("oldStart"), hunk.get("newStart")
+    lines = hunk.get("lines")
+    if type(old) is not int or type(new) is not int or old < 0 or new < 0 or not isinstance(lines, list):
+        return None
+    out = []
+    for line in lines:
+        if not isinstance(line, str) or not line:
+            continue
+        mark, text = line[0], line[1:]
+        if mark == " ":
+            out.append(["context", old, new, text])
+            old, new = old + 1, new + 1
+        elif mark == "-":
+            out.append(["del", old, None, text])
+            old += 1
+        elif mark == "+":
+            out.append(["add", None, new, text])
+            new += 1
+    return out
+
+
+def structured_patch(result):
+    patch = result.get("structuredPatch") if isinstance(result, dict) else None
+    if not isinstance(patch, list) or not patch:
+        return None
+    hunks = []
+    for hunk in patch:
+        lines = patch_lines(hunk) if isinstance(hunk, dict) else None
+        if lines is None:
+            return None
+        hunks.append(lines)
+    return hunks
+
+
+def diff_lines(before, after, start=None):
+    # Without a patch the position is known only when the original file was
+    # recorded; otherwise line numbers are null.
+    a, b = before.splitlines(), after.splitlines()
+    if len(a) * len(b) > CHANGE_DIFF_CELLS:
+        return None, len(b), len(a)
+    number = (lambda k: None) if start is None else (lambda k: start + k)
+    out = []
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if tag == "equal":
+            out.extend(["context", number(i1 + k), number(j1 + k), a[i1 + k]] for k in range(i2 - i1))
+            continue
+        out.extend(["del", number(k), None, a[k]] for k in range(i1, i2))
+        out.extend(["add", None, number(k), b[k]] for k in range(j1, j2))
+    return out, sum(line[0] == "add" for line in out), sum(line[0] == "del" for line in out)
+
+
+def edit_start(original, old):
+    if not isinstance(original, str) or not old:
+        return None
+    index = original.find(old)
+    return None if index < 0 else original.count("\n", 0, index) + 1
+
+
+def split_hunks(lines):
+    # Keep CHANGE_CONTEXT lines around each change; longer unchanged runs
+    # split the change into separate hunks.
+    keep = set()
+    for index, line in enumerate(lines):
+        if line[0] != "context":
+            keep.update(range(max(0, index - CHANGE_CONTEXT), min(len(lines), index + CHANGE_CONTEXT + 1)))
+    groups, previous = [], -2
+    for index in sorted(keep):
+        if index != previous + 1:
+            groups.append([])
+        groups[-1].append(lines[index])
+        previous = index
+    hunks = []
+    for group in groups:
+        old = next((line[1] for line in group if line[1] is not None), None)
+        new = next((line[2] for line in group if line[2] is not None), None)
+        if old is None and new is not None:
+            old = 0
+        if new is None and old is not None:
+            new = 0
+        hunks.append({"old_start": old, "new_start": new, "lines": [
+            {"kind": kind, "old": o, "new": n, "text": clip_text(text, CHANGE_LINE_BYTES)} for kind, o, n, text in group]})
+    return hunks
+
+
+def change_entries(name, args, result):
+    """Yields (lines or None, added, removed, binary) for one applied tool call."""
+    texts = [value for value in (args or {}).values() if isinstance(value, str)]
+    if isinstance(args, dict) and isinstance(args.get("edits"), list):
+        texts += [value for edit in args["edits"] if isinstance(edit, dict) for value in edit.values() if isinstance(value, str)]
+    if any("\x00" in text for text in texts):
+        yield None, 0, 0, True
+        return
+    patch = structured_patch(result)
+    if patch is not None and name != "NotebookEdit":
+        for lines in patch:
+            yield lines, sum(line[0] == "add" for line in lines), sum(line[0] == "del" for line in lines), False
+        return
+    original = None
+    if isinstance(result, dict):
+        original = result.get("originalFile") if isinstance(result.get("originalFile"), str) else result.get("originalFileContents")
+    if name == "Edit":
+        edits = [args]
+    elif name == "MultiEdit":
+        edits = [edit for edit in args.get("edits", []) if isinstance(edit, dict)] if isinstance(args.get("edits"), list) else []
+    elif name == "Write":
+        content = args.get("content")
+        if not isinstance(content, str):
+            return
+        if isinstance(original, str) and original and isinstance(result, dict) and result.get("type") == "update":
+            yield diff_lines(original, content, 1) + (False,)
+        else:
+            lines = content.splitlines()
+            yield [["add", None, index + 1, text] for index, text in enumerate(lines)], len(lines), 0, False
+        return
+    elif name == "NotebookEdit":
+        source = args.get("new_source")
+        if args.get("edit_mode") == "delete" or not isinstance(source, str):
+            yield None, 0, 0, False
+            return
+        lines = source.splitlines()
+        yield [["add", None, None, text] for text in lines], len(lines), 0, False
+        return
+    else:
+        return
+    for edit in edits:
+        old, new = edit.get("old_string"), edit.get("new_string")
+        if not isinstance(old, str) or not isinstance(new, str):
+            continue
+        yield diff_lines(old, new, edit_start(original, old) if name == "Edit" else None) + (False,)
+
+
+def applied_changes(path):
+    """Applied file-changing tool calls in transcript order."""
+    calls, applied, seen = {}, [], set()
+    if not path or not path.is_file() or path.is_symlink():
+        return applied
+    with path.open(encoding="utf-8") as stream:
+        for line in stream:
+            if len(line) > 16 << 20:
+                continue
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(row, dict) or row.get("isSidechain") or not conversation_turn(row):
+                continue
+            key = row.get("uuid")
+            if key in seen:
+                continue
+            if key:
+                seen.add(key)
+            content = (row.get("message") or {}).get("content")
+            if not isinstance(content, list):
+                continue
+            if row["type"] == "assistant":
+                for block in content:
+                    if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name") in ("Edit", "MultiEdit", "Write", "NotebookEdit") \
+                            and isinstance(block.get("id"), str) and isinstance(block.get("input"), dict):
+                        calls[block["id"]] = (block["name"], block["input"])
+                continue
+            results = [block for block in content if isinstance(block, dict) and block.get("type") == "tool_result"]
+            for block in results:
+                call = calls.pop(block.get("tool_use_id"), None) if isinstance(block.get("tool_use_id"), str) else None
+                if call is None or block.get("is_error"):
+                    continue
+                # Claude Code writes one tool result per row with its structured result.
+                result = row.get("toolUseResult") if len(results) == 1 else None
+                applied.append((call[0], call[1], result if isinstance(result, dict) else None))
+    return applied
+
+
+def session_changes(path, root):
+    files, order = {}, []
+    added = removed = 0
+    truncated = False
+    for name, args, result in applied_changes(path):
+        key = "notebook_path" if name == "NotebookEdit" else "file_path"
+        relative = change_path(args.get(key), root)
+        if relative is None:
+            continue
+        entry = files.get(relative)
+        if entry is None:
+            if len(order) >= CHANGE_FILES:
+                truncated = True
+                continue
+            entry = files[relative] = {"path": relative, "added": 0, "removed": 0, "binary": False, "truncated": False, "hunks": [], "_lines": 0, "_bytes": 0}
+            order.append(relative)
+        for lines, plus, minus, binary in change_entries(name, args, result):
+            if binary:
+                entry.update(binary=True, added=0, removed=0, hunks=[])
+                continue
+            if entry["binary"]:
+                continue
+            entry["added"] += plus
+            entry["removed"] += minus
+            if lines is None:
+                entry["truncated"], entry["hunks"] = True, []
+            if entry["truncated"]:
+                continue
+            hunks = split_hunks(lines)
+            entry["_lines"] += sum(len(hunk["lines"]) for hunk in hunks)
+            entry["_bytes"] += sum(len(item["text"].encode()) + 48 for hunk in hunks for item in hunk["lines"])
+            if entry["_lines"] > CHANGE_FILE_LINES or entry["_bytes"] > CHANGE_FILE_BYTES:
+                entry["truncated"], entry["hunks"] = True, []
+            else:
+                entry["hunks"].extend(hunks)
+    output, budget = [], CHANGE_TOTAL_BYTES - 1024
+    for relative in order:
+        entry = {key: value for key, value in files[relative].items() if not key.startswith("_")}
+        added += entry["added"]
+        removed += entry["removed"]
+        size = len(json.dumps(entry, ensure_ascii=False).encode())
+        if size > budget and entry["hunks"]:
+            entry["truncated"], entry["hunks"], truncated = True, [], True
+            size = len(json.dumps(entry, ensure_ascii=False).encode())
+        if size > budget:
+            truncated = True
+            continue
+        budget -= size
+        output.append(entry)
+    return {"files": output, "added": added, "removed": removed, "truncated": truncated}
+
+
+def request_session(request):
+    config = Path(request["config"]) if request.get("config") else config_directory(request.get("account") or "default")
+    state = read_json(ROOT / identifier(request.get("connection") or request["cli_id"]) / "state.json", {})
+    if state.get("cli_id") == request["cli_id"] and state.get("config"):
+        config = Path(state["config"])
+    return config, identifier(request["cli_id"])
 
 
 def stamp(info):
@@ -639,7 +940,8 @@ def discover(request):
             sessions.append({"cli_id": session_id, "config": config_name, "connection": "" if external else connection, "external_running": external,
                              "workspace": workspace, "title": title or "Claude Code", "updated_at": info.st_mtime,
                              "running": process["running"] or status != "exited", "paused": status == "paused" or (external and process["paused"]), "claude_desktop": process["claude_desktop"],
-                             "active": bool(status == "running" and (state.get("busy") or state.get("approvals")))})
+                             "active": bool(status == "running" and (state.get("busy") or state.get("approvals"))),
+                             "waiting_tool": waiting_tool(state) if status == "running" else "", "account_failure": state.get("account_failure", "")})
             found.add(session_id)
         stale = set(summaries) - current
         for key in stale:
@@ -664,6 +966,13 @@ def discover(request):
             sessions.append(item)
             found.add(session_id)
     return sessions
+
+
+def waiting_tool(state):
+    approvals = state.get("approvals")
+    first = approvals[0] if isinstance(approvals, list) and approvals else None
+    tool = first.get("tool") if isinstance(first, dict) else ""
+    return tool if isinstance(tool, str) else ""
 
 
 def delivered(payload, request_id):
@@ -1423,12 +1732,14 @@ def main():
             return start_terminal(request, shell_umask) if os.name == "posix" else launch(request)
         if mode == "discover":
             result = discover(request)
+        elif mode == "changes":
+            config, session_id = request_session(request)
+            path = session_transcript(config, session_id)
+            if path is None:
+                path = frozen_transcript(connection_for(session_id, config)[1])
+            result = session_changes(path, request.get("root") or "")
         elif mode == "view":
-            config = Path(request["config"]) if request.get("config") else config_directory(request.get("account") or "default")
-            state = read_json(ROOT / identifier(request.get("connection") or request["cli_id"]) / "state.json", {})
-            if state.get("cli_id") == request["cli_id"] and state.get("config"):
-                config = Path(state["config"])
-            session_id = identifier(request["cli_id"])
+            config, session_id = request_session(request)
             token, running = view_token(config, session_id)
             if request.get("known") == token:
                 # The caller holds this exact view; skip reading the transcript.

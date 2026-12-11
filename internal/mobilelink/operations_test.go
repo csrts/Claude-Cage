@@ -103,3 +103,31 @@ func TestSessionUploadRoute(t *testing.T) {
 		t.Fatal("upload chunk exceeds the request limit")
 	}
 }
+
+func TestSessionChangesAndUsageRoutes(t *testing.T) {
+	const id = "12345678-1234-4321-aaaa-123456789abc"
+	for _, tc := range []struct {
+		method, path, query string
+		want                bool
+	}{
+		{"GET", "/api/mobile/cli/sessions/" + id + "/changes", "", true},
+		{"POST", "/api/mobile/cli/sessions/" + id + "/changes", "", false},
+		{"GET", "/api/mobile/cli/sessions/" + id + "/changes", "after=1", false},
+		{"GET", "/api/mobile/cli/sessions/" + id + "/changes/x", "", false},
+		{"GET", "/api/mobile/cli/sessions/not-a-session/changes", "", false},
+		{"GET", "/api/mobile/cli/usage", "", true},
+		{"GET", "/api/mobile/cli/usage", "session=" + id, true},
+		{"POST", "/api/mobile/cli/usage", "", false},
+		{"GET", "/api/mobile/cli/usage", "session=" + strings.ToUpper(id), false},
+		{"GET", "/api/mobile/cli/usage", "session=12345678-1234-5321-aaaa-123456789abc", false},
+		{"GET", "/api/mobile/cli/usage", "session=" + id + "&session=" + id, false},
+		{"GET", "/api/mobile/cli/usage", "session=", false},
+		{"GET", "/api/mobile/cli/usage", "account=x", false},
+		{"GET", "/api/mobile/cli/usage/x", "", false},
+	} {
+		u := &url.URL{Path: tc.path, RawQuery: tc.query}
+		if got := allowed(tc.method, u); got != tc.want {
+			t.Errorf("%s %s allowed=%v, want %v", tc.method, u.RequestURI(), got, tc.want)
+		}
+	}
+}

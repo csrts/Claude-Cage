@@ -25,6 +25,8 @@ func (s *Server) mobileCLIRoutes(mux routeRegistrar) {
 	mux.HandleFunc("GET /api/mobile/cli/sessions", s.mobileSessions)
 	mux.HandleFunc("POST /api/mobile/cli/sessions", s.mobileNewSession)
 	mux.HandleFunc("GET /api/mobile/cli/sessions/{id}", s.mobileSessionView)
+	mux.HandleFunc("GET /api/mobile/cli/sessions/{id}/changes", s.mobileSessionChanges)
+	mux.HandleFunc("GET /api/mobile/cli/usage", s.mobileUsage)
 	mux.HandleFunc("POST /api/mobile/cli/sessions/{id}/media", s.mobileSessionMedia)
 	mux.HandleFunc("POST /api/mobile/cli/sessions/{id}/messages", s.mobileMessage)
 	mux.HandleFunc("POST /api/mobile/cli/sessions/{id}/upload", s.mobileSessionUpload)
@@ -294,7 +296,10 @@ func (s *Server) mobileProjects(w http.ResponseWriter, r *http.Request) {
 	shared := sharedCLILauncher(claudeTerminalCommand(s.preferences))
 	s.mu.Unlock()
 	name, _ := os.Hostname()
-	jsonReply(w, map[string]any{"projects": projects, "ready": ready, "host": name, "shared_sessions": shared, "uploads": true})
+	// Additive capabilities: "changes" (session file changes), "usage" (session
+	// tokens and account quota) and "states" (state/waiting_tool/state_since).
+	jsonReply(w, map[string]any{"projects": projects, "ready": ready, "host": name, "shared_sessions": shared, "uploads": true,
+		"changes": true, "usage": true, "states": true})
 }
 func (s *Server) mobileSessions(w http.ResponseWriter, r *http.Request) {
 	paths, err := s.projectPaths()

@@ -251,6 +251,115 @@ class ChannelTests(unittest.TestCase):
         with patch.object(channel.sys,"stdin",io.StringIO(json.dumps({**payload,"hook_event_name":"UserPromptSubmit"}))):channel.hook(self.session)
         self.assertNotIn("account_failure",channel.read_json(self.root/self.session/"state.json"))
 
+    def change_fixture(self):
+        root = self.project
+        calls = []
+        def call(name, args, result=None, error=False, answered=True):
+            key = "tool-%d" % len(calls)
+            calls.append({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": key, "name": name, "input": args}]}})
+            if answered:
+                row = {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": key, "content": "ok", "is_error": error}]}}
+                if result is not None:
+                    row["toolUseResult"] = result
+                calls.append(row)
+        context = [" line %d" % n for n in range(1, 11)]
+        # Structured patch with a long unchanged run: two hunks, three context lines each.
+        call("Edit", {"file_path": root + "/src/a.py", "old_string": "x", "new_string": "y"},
+             {"structuredPatch": [{"oldStart": 10, "oldLines": 22, "newStart": 10, "newLines": 22,
+                                   "lines": context[:5] + ["-old one", "+new one"] + context + ["-old two", "+new two", "+extra"] + context[:2]}]})
+        # Fallback from old/new strings positioned by the recorded original file.
+        call("Edit", {"file_path": root + "/src/b.py", "old_string": "b2\nb3", "new_string": "b2\nB3"}, {"originalFile": "b1\nb2\nb3\n"})
+        # Without any result the position is unknown.
+        call("Edit", {"file_path": "src/c.py", "old_string": "c", "new_string": "C\nD"})
+        call("MultiEdit", {"file_path": root + "/src/d.py", "edits": [{"old_string": "a", "new_string": "A"}, {"old_string": "b\nc", "new_string": ""}]})
+        call("Write", {"file_path": root + "/new.txt", "content": "one\ntwo\n"}, {"type": "create", "structuredPatch": []})
+        call("Write", {"file_path": root + "/src/a.py", "content": "whole"},
+             {"type": "update", "structuredPatch": [{"oldStart": 1, "oldLines": 1, "newStart": 1, "newLines": 1, "lines": ["-head", "+whole"]}]})
+        call("Write", {"file_path": root + "/blob.bin", "content": "PK\x00\x01"})
+        call("Write", {"file_path": root + "/big.txt", "content": "".join("row %d\n" % n for n in range(500))})
+        call("Edit", {"file_path": "/etc/passwd", "old_string": "a", "new_string": "b"})
+        call("Edit", {"file_path": root + "/../outside.txt", "old_string": "a", "new_string": "b"})
+        call("Edit", {"file_path": root + "-other/x.txt", "old_string": "a", "new_string": "b"})
+        call("Edit", {"file_path": root + "/denied.txt", "old_string": "a", "new_string": "b"}, error=True)
+        call("Edit", {"file_path": root + "/pending.txt", "old_string": "a", "new_string": "b"}, answered=False)
+        return self.history(self.session, root, [{"type": "user", "message": {"content": "change files"}}, *calls])
+
+    def test_session_changes_from_transcript(self):
+        path = self.change_fixture()
+        result = channel.session_changes(path, self.project)
+        files = {item["path"]: item for item in result["files"]}
+        self.assertEqual([item["path"] for item in result["files"]], ["src/a.py", "src/b.py", "src/c.py", "src/d.py", "new.txt", "blob.bin", "big.txt"])
+        a = files["src/a.py"]
+        self.assertEqual((a["added"], a["removed"]), (4, 3))
+        self.assertEqual(len(a["hunks"]), 3)
+        first, second = a["hunks"][:2]
+        self.assertEqual((first["old_start"], first["new_start"]), (12, 12))
+        self.assertEqual([line["kind"] for line in first["lines"]], ["context"] * 3 + ["del", "add"] + ["context"] * 3)
+        self.assertEqual(first["lines"][3], {"kind": "del", "old": 15, "new": None, "text": "old one"})
+        self.assertEqual(first["lines"][4], {"kind": "add", "old": None, "new": 15, "text": "new one"})
+        self.assertEqual([line["kind"] for line in second["lines"]], ["context"] * 3 + ["del", "add", "add"] + ["context"] * 2)
+        self.assertEqual(second["lines"][3]["old"], 26)
+        self.assertEqual(a["hunks"][2]["lines"], [{"kind": "del", "old": 1, "new": None, "text": "head"}, {"kind": "add", "old": None, "new": 1, "text": "whole"}])
+        b = files["src/b.py"]
+        self.assertEqual((b["added"], b["removed"]), (1, 1))
+        self.assertEqual(b["hunks"][0]["lines"], [{"kind": "context", "old": 2, "new": 2, "text": "b2"}, {"kind": "del", "old": 3, "new": None, "text": "b3"}, {"kind": "add", "old": None, "new": 3, "text": "B3"}])
+        c = files["src/c.py"]
+        self.assertEqual((c["added"], c["removed"]), (2, 1))
+        self.assertEqual((c["hunks"][0]["old_start"], c["hunks"][0]["new_start"]), (None, None))
+        self.assertTrue(all(line["old"] is None and line["new"] is None for line in c["hunks"][0]["lines"]))
+        d = files["src/d.py"]
+        self.assertEqual((d["added"], d["removed"], len(d["hunks"])), (1, 3, 2))
+        new = files["new.txt"]
+        self.assertEqual((new["added"], new["removed"]), (2, 0))
+        self.assertEqual(new["hunks"], [{"old_start": 0, "new_start": 1, "lines": [{"kind": "add", "old": None, "new": 1, "text": "one"}, {"kind": "add", "old": None, "new": 2, "text": "two"}]}])
+        self.assertEqual(files["blob.bin"], {"path": "blob.bin", "added": 0, "removed": 0, "binary": True, "truncated": False, "hunks": []})
+        big = files["big.txt"]
+        self.assertEqual((big["added"], big["truncated"], big["hunks"]), (500, True, []))
+        self.assertEqual((result["added"], result["removed"], result["truncated"]), (510, 8, False))
+        text = json.dumps(result)
+        for hidden in ("outside", "passwd", "other", "denied", "pending"):
+            self.assertNotIn(hidden, text)
+
+    def test_session_changes_bound_the_whole_response(self):
+        rows = [{"type": "user", "message": {"content": "many"}}]
+        for n in range(40):
+            key = "tool-%d" % n
+            content = "".join("%d %s\n" % (k, "x" * 100) for k in range(380))
+            rows.append({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": key, "name": "Write", "input": {"file_path": self.project + "/f%d.txt" % n, "content": content}}]}})
+            rows.append({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": key, "content": "ok"}]}})
+        result = channel.session_changes(self.history(self.session, self.project, rows), self.project)
+        self.assertLessEqual(len(json.dumps(result, ensure_ascii=False).encode()), channel.CHANGE_TOTAL_BYTES)
+        self.assertTrue(result["truncated"])
+        self.assertFalse(result["files"][0]["truncated"])
+        self.assertEqual(len(result["files"]), 40)
+        self.assertEqual(result["added"], 40 * 380)
+        self.assertTrue(result["files"][-1]["truncated"] and result["files"][-1]["added"] == 380)
+
+    def test_session_changes_mode_and_usage(self):
+        path = self.change_fixture()
+        usage = {"input_tokens": 10, "output_tokens": 5, "cache_read_input_tokens": 100, "cache_creation_input_tokens": 7}
+        with path.open("a") as stream:
+            for row in (
+                {"type": "assistant", "uuid": "u1", "message": {"id": "msg-1", "model": "claude", "usage": usage, "content": [{"type": "text", "text": "part one"}]}},
+                {"type": "assistant", "uuid": "u2", "message": {"id": "msg-1", "model": "claude", "usage": {**usage, "output_tokens": 9}, "content": [{"type": "text", "text": "part two"}]}},
+                {"type": "assistant", "uuid": "u3", "message": {"id": "msg-2", "model": "claude", "usage": {"input_tokens": 1, "output_tokens": 2}, "content": []}},
+                {"type": "assistant", "uuid": "u4", "message": {"id": "msg-3", "model": "<synthetic>", "usage": usage, "content": []}},
+                {"type": "assistant", "uuid": "u5", "isSidechain": True, "message": {"id": "msg-4", "model": "claude", "usage": usage, "content": []}},
+            ):
+                stream.write(json.dumps(row) + "\n")
+        view = channel.view(self.home / ".claude", self.session)
+        self.assertEqual(view["usage"], {"input": 11, "output": 11, "cache_read": 100, "cache_write": 7})
+        self.assertEqual(view["waiting_tool"], "")
+        request = json.dumps({"cli_id": self.session, "config": "", "connection": "", "account": "default", "root": self.project})
+        output = subprocess.run([sys.executable, "-I", str(source), "changes", request], capture_output=True, text=True, env=self.env, timeout=30)
+        self.assertEqual(output.returncode, 0, output.stderr)
+        self.assertEqual(json.loads(output.stdout), json.loads(json.dumps(channel.session_changes(path, self.project))))
+
+    def test_waiting_tool_is_reported_for_a_managed_approval(self):
+        self.assertEqual(channel.waiting_tool({"approvals": [{"id": "a", "tool": "Bash"}]}), "Bash")
+        self.assertEqual(channel.waiting_tool({"approvals": []}), "")
+        self.assertEqual(channel.waiting_tool({"approvals": [{"tool": 3}]}), "")
+
     def test_first_display_delta_after_launch(self):
         with channel.state_file(self.session) as state:
             state["display"] = None
