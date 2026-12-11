@@ -70,6 +70,8 @@ enum SimulatorWorkspacePreview {
           const [, , id, action] = path.split("/");
           value = sessions.find(s => s.id === id);
           if (!value) return new Response("示例会话不存在", {status: 404, headers: {"Content-Type": "text/plain"}});
+          // The account inspector expects its own view, not the session; the preview has no accounts to switch.
+          if (action === "account") return new Response(JSON.stringify({supported: false, candidates: [], session: value}), {headers: {"Content-Type": "application/json"}});
           if (action === "metadata") {
             if (body.title !== undefined) value.title = value.custom_title = body.title;
             if (body.pinned !== undefined) value.pinned = body.pinned;
