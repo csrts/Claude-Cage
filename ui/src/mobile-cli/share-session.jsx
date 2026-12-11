@@ -2,7 +2,7 @@ import { mobileText } from "./language.mjs";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { LoaderCircle, RefreshCw, X } from "lucide-react";
 import { request, sessionPath } from "./transport.mjs";
-import { prepareShareMessage, shareBridge, shareSentLabel, shareSnapshot } from "./share-inbox.mjs";
+import { createShareOutgoing, forgetShareUploads, prepareShareMessage, shareBridge, shareSentLabel, shareSnapshot } from "./share-inbox.mjs";
 
 const snapshotInterval = 5000;
 const sendTimeout = 90000;
@@ -41,6 +41,7 @@ export function useShareInbox({ catalog, openSession, createSession, sendToSessi
   const [toast, setToast] = useState(null);
   const [queued, setQueued] = useState([]);
   const handled = useRef(new Set());
+  const uploaded = useRef(new Map());
   const busy = useRef(false);
   const catalogRef = useRef(catalog);
   catalogRef.current = catalog;
@@ -81,12 +82,13 @@ export function useShareInbox({ catalog, openSession, createSession, sendToSessi
         if (!session) throw new Error(mobileText("无法新建会话，请重试。"));
       }
       const { text, textOnly } = await prepareShareMessage({
-        share, uploads: current.uploads === true, sessionPath: sessionPath(session.id), request, bridge,
+        share, uploads: current.uploads === true, sessionPath: sessionPath(session.id), request, bridge, uploaded: uploaded.current,
         onProgress: (index, total) => total > 1 && show({ tone: "progress", text: mobileText("正在上传文件（{0}/{1}）…", index + 1, total) }),
       });
       if (!text) {
         if (textOnly) throw new Error(mobileText("电脑上的 Cage 版本较旧，不能接收图片和文件。请在电脑上更新 Cage。"));
       } else if (!await sendToSession(session.id, text)) throw new Error("");
+      forgetShareUploads(uploaded.current, share.id);
       void Promise.resolve(bridge?.({ op: "done", id: share.id, ok: true, textOnly })).catch(() => {});
       show({ tone: textOnly ? "warn" : "ink", text: shareSentLabel(share, textOnly) }, textOnly ? 4000 : 2500);
     } catch (error) {
@@ -110,15 +112,10 @@ export function useShareInbox({ catalog, openSession, createSession, sendToSessi
 export function useShareOutbox() {
   const [outgoing, setOutgoing] = useState(null);
   const send = useCallback((session, text) => new Promise(resolve => {
-    const item = { key: crypto.randomUUID(), session, text };
-    const timer = setTimeout(() => settle(false), sendTimeout);
-    function settle(ok) {
-      clearTimeout(timer);
-      setOutgoing(current => current === item ? null : current);
-      resolve(ok);
-    }
-    item.settle = settle;
-    setOutgoing(item);
+    setOutgoing(createShareOutgoing({
+      key: crypto.randomUUID(), session, text, timeout: sendTimeout,
+      onSettle: (item, ok) => { setOutgoing(current => current === item ? null : current); resolve(ok); },
+    }));
   }), []);
   return [outgoing, send];
 }

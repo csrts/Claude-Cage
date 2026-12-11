@@ -1471,6 +1471,16 @@
           }
         }
       }
+    },
+    "验证身份后才能选择会话并发送。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Authenticate to choose a session and send."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

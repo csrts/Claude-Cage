@@ -48,8 +48,11 @@ final class ShareInbox {
     }
 
     /// Opens the device of the oldest pending share (preferring one whose device is reachable).
+    /// Nothing about shares moves while the app lock is up; AppLock calls process() again after unlocking.
+    private var locked: Bool {AppLock.shared.locked}
+
     func process() {
-        guard let model else {return}
+        guard let model, !locked else {return}
         let shares = pending()
         guard !shares.isEmpty else {return}
         let reachable = shares.first {share in
@@ -93,14 +96,14 @@ final class ShareInbox {
     }
 
     private func deliver(_ id: String, to webView: WKWebView) {
-        guard let value = object(id), let data = try? JSONSerialization.data(withJSONObject: value) else {return}
+        guard !locked, let value = object(id), let data = try? JSONSerialization.data(withJSONObject: value) else {return}
         let json = String(decoding: data, as: UTF8.self)
         webView.evaluateJavaScript("window.dispatchEvent(new CustomEvent('cage-share',{detail:\(json)}))")
     }
 
     /// Called by the workspace navigation delegates once a device page has finished loading.
     func pageLoaded(_ webView: WKWebView) {
-        guard let device = model?.devices.first(where: {$0.webView === webView}) else {return}
+        guard !locked, let device = model?.devices.first(where: {$0.webView === webView}) else {return}
         touch(device.id)
         if let share = oldest(for: device.id) {deliver(share.id, to: webView)}
     }
@@ -134,6 +137,7 @@ final class ShareInbox {
     // MARK: Bridge ops
 
     func handle(_ body: [String: Any], device: ConnectedDevice, reply: @escaping (Any?, String?) -> Void) {
+        guard !locked else {reply(nil, "locked"); return}
         switch body["op"] as? String {
         case "pending":
             reply(oldest(for: device.id).flatMap {object($0.id)} ?? NSNull(), nil)

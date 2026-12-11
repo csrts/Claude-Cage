@@ -105,8 +105,10 @@ export async function uploadShareFile({ share, index, file, sessionPath, request
 }
 
 // Uploads every file of a share when the host supports it. Returns the
-// message to send and whether the files had to be left out.
-export async function prepareShareMessage({ share, uploads, sessionPath, request, bridge, signal, onProgress }) {
+// message to send and whether the files had to be left out. `uploaded`
+// (a Map kept across retries) remembers the path of each file already in the
+// project inbox, so a retry does not upload it again.
+export async function prepareShareMessage({ share, uploads, sessionPath, request, bridge, signal, onProgress, uploaded }) {
   const files = Array.isArray(share?.files) ? share.files : [];
   if (!files.length) return { text: composeShareMessage(share?.text, []), textOnly: false, paths: [] };
   if (!uploads || !bridge) return { text: composeShareMessage(share?.text, []), textOnly: true, paths: [] };
@@ -114,13 +116,37 @@ export async function prepareShareMessage({ share, uploads, sessionPath, request
   try {
     for (const [index, file] of files.entries()) {
       onProgress?.(index, files.length);
-      paths.push(await uploadShareFile({ share, index, file, sessionPath, request, bridge, signal }));
+      const key = share.id + ":" + index;
+      const path = uploaded?.get(key) ?? await uploadShareFile({ share, index, file, sessionPath, request, bridge, signal });
+      uploaded?.set(key, path);
+      paths.push(path);
     }
   } catch (error) {
     if (error instanceof ShareUploadUnsupported && !paths.length) return { text: composeShareMessage(share?.text, []), textOnly: true, paths: [] };
     throw error;
   }
   return { text: composeShareMessage(share?.text, paths), textOnly: false, paths };
+}
+
+// Forgets the cached upload paths of a share once it was sent.
+export function forgetShareUploads(uploaded, shareID) {
+  for (const key of [...uploaded.keys()]) if (key.startsWith(shareID + ":")) uploaded.delete(key);
+}
+
+// A message handed to the open chat. It settles false after `timeout` unless
+// the chat takes it first; once taken, only the send result settles it.
+export function createShareOutgoing({ key, session, text, timeout, onSettle }) {
+  let done = false;
+  const item = { key, session, text };
+  const timer = setTimeout(() => item.settle(false), timeout);
+  item.take = () => clearTimeout(timer);
+  item.settle = ok => {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    onSettle(item, ok);
+  };
+  return item;
 }
 
 // The toast after a share was sent: "已发送到会话 · 2 张图片 · 来自“照片”".

@@ -31,6 +31,12 @@ final class ShareViewController: UIViewController {
         Task {await composer.load(inputs)}
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // Ask once the sheet is on screen; earlier, LocalAuthentication fails as not interactive.
+        composer.unlock()
+    }
+
     private func cancel() {
         guard !finished else {return}
         finished = true

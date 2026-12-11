@@ -85,6 +85,13 @@ enum ShareStore {
         guard let data = try? encoder.encode(value) else {return}
         try? data.write(to: url, options: [.atomic])
     }
+    /// Mirrors the app lock setting so the extension can ask for authentication before showing session titles.
+    static let lockEnabledKey = "lockEnabled"
+    static var groupDefaults: UserDefaults? {groupID.flatMap {UserDefaults(suiteName: $0)}}
+    static var lockEnabled: Bool {
+        get {groupDefaults?.bool(forKey: lockEnabledKey) ?? false}
+        set {groupDefaults?.set(newValue, forKey: lockEnabledKey)}
+    }
     static func readManifest(_ id: String) -> ShareManifest? {
         guard let dir = shareDirectory(id), let data = try? Data(contentsOf: dir.appendingPathComponent("share.json")),
               let manifest = try? JSONDecoder().decode(ShareManifest.self, from: data), manifest.id == id else {return nil}

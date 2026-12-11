@@ -6,6 +6,7 @@ globalThis.location = { pathname: "/" };
 const {
   composeShareMessage, parseInboxLine, splitInboxMessage, uploadShareFile, prepareShareMessage,
   shareSentLabel, shareSnapshot, snapshotStatus, shareBridge, shareBridgeChunk,
+  createShareOutgoing, forgetShareUploads,
 } = await import("./mobile-cli/share-inbox.mjs");
 
 test("a shared message is the caption, a blank line and one @path line per file", () => {
@@ -87,6 +88,39 @@ test("old hosts get only the text", async () => {
   const fresh = fakeHost(new Uint8Array(10));
   assert.deepEqual(await prepareShareMessage({ share, uploads: true, sessionPath: "/s", request: fresh.request, bridge: fresh.bridge }),
     { text: "看看\n\n@.cage/inbox/0a1b2c3d-a.png", textOnly: false, paths: [".cage/inbox/0a1b2c3d-a.png"] });
+});
+
+test("a retry reuses files that already reached the inbox", async () => {
+  const share = { id: "s1", text: "", files: [{ name: "a.png", size: 10 }, { name: "b.png", size: 10 }] };
+  const uploaded = new Map();
+  const host = fakeHost(new Uint8Array(10));
+  let finishes = 0;
+  const failing = async (path, options) => {
+    if (options.body.op === "finish" && ++finishes === 2) throw Object.assign(new Error("网络中断"), { status: 502 });
+    return host.request(path, options);
+  };
+  await assert.rejects(prepareShareMessage({ share, uploads: true, sessionPath: "/s", request: failing, bridge: host.bridge, uploaded }));
+  assert.deepEqual([...uploaded.keys()], ["s1:0"]);
+  const retry = fakeHost(new Uint8Array(10));
+  const result = await prepareShareMessage({ share, uploads: true, sessionPath: "/s", request: retry.request, bridge: retry.bridge, uploaded });
+  assert.equal(result.paths.length, 2);
+  assert.equal(retry.calls.filter(c => c.op === "start").length, 1, "only the second file is uploaded again");
+  assert.equal(retry.reads.every(r => r.index === 1), true);
+  forgetShareUploads(uploaded, "s1");
+  assert.equal(uploaded.size, 0);
+});
+
+test("a shared message taken by the chat no longer times out", async () => {
+  const settled = [];
+  const onSettle = (item, ok) => settled.push([item.key, ok]);
+  const waiting = createShareOutgoing({ key: "a", session: "x", text: "hi", timeout: 10, onSettle });
+  const taken = createShareOutgoing({ key: "b", session: "x", text: "hi", timeout: 10, onSettle });
+  taken.take();
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.deepEqual(settled, [["a", false]]);
+  taken.settle(true);
+  waiting.settle(true);
+  assert.deepEqual(settled, [["a", false], ["b", true]]);
 });
 
 test("the toast counts images and files and names the source", () => {

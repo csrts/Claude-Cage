@@ -1,5 +1,6 @@
 // "分享到会话" UI. Compiled into the CageShare extension and (for the simulator preview hook) the app.
 import ImageIO
+import LocalAuthentication
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -30,6 +31,10 @@ final class ShareComposer: ObservableObject, Identifiable {
     @Published var deviceID: String?
     @Published var target: ShareManifest.Target?
     @Published var failure: String?
+    /// The app lock is on: session titles stay hidden and Send stays off until the user authenticates.
+    @Published var locked = ShareStore.lockEnabled
+    @Published var lockMessage: String?
+    private var authenticating = false
     let staging: URL
 
     init() {
@@ -45,7 +50,7 @@ final class ShareComposer: ObservableObject, Identifiable {
     var attachments: [Item] {items.filter {$0.kind != .link}}
     var sendable: [Item] {uploadsBlocked ? [] : attachments.filter {!$0.oversize && $0.staged != nil}}
     var text: String {caption.trimmingCharacters(in: .whitespacesAndNewlines)}
-    var canSend: Bool {!loading && device != nil && target != nil && (!sendable.isEmpty || !text.isEmpty)}
+    var canSend: Bool {!locked && !loading && device != nil && target != nil && (!sendable.isEmpty || !text.isEmpty)}
     var session: ShareSnapshot.Session? {
         guard let id = target?.session else {return nil}
         return device?.sessions.first {$0.id == id}
@@ -105,6 +110,32 @@ final class ShareComposer: ObservableObject, Identifiable {
         return nil
     }
 
+    // MARK: App lock
+
+    func unlock() {
+        guard locked, !authenticating else {return}
+        let context = LAContext()
+        var error: NSError?
+        lockMessage = nil
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
+            // Same as the app: without a device passcode the lock can't be satisfied.
+            if (error as? LAError)?.code == .passcodeNotSet {locked = false}
+            else {lockMessage = error?.localizedDescription}
+            return
+        }
+        authenticating = true
+        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: String(localized: "解锁 Cage")) {success, error in
+            Task {@MainActor in
+                self.authenticating = false
+                if success {self.locked = false; return}
+                switch (error as? LAError)?.code {
+                case .userCancel?, .systemCancel?, .appCancel?, .notInteractive?: self.lockMessage = nil
+                default: self.lockMessage = error?.localizedDescription
+                }
+            }
+        }
+    }
+
     // MARK: Loading the shared items
 
     func load(_ inputs: [NSExtensionItem]) async {
@@ -162,28 +193,27 @@ final class ShareComposer: ObservableObject, Identifiable {
         }
     }
 
+    /// Fallback for providers without a file representation. Loads the encoded bytes and lets ImageIO downsample them,
+    /// so a full-size bitmap is never decoded (share extensions have a tight memory limit).
     nonisolated private static func loadImage(_ provider: NSItemProvider, index: Int, staging: URL) async -> Item? {
-        guard provider.canLoadObject(ofClass: UIImage.self) else {return nil}
-        let image: UIImage? = await withCheckedContinuation {continuation in
-            _ = provider.loadObject(ofClass: UIImage.self) {value, _ in continuation.resume(returning: value as? UIImage)}
+        for type in provider.registeredContentTypes where type.conforms(to: .image) {
+            let data: Data? = await withCheckedContinuation {continuation in
+                _ = provider.loadDataRepresentation(for: type) {data, _ in continuation.resume(returning: data)}
+            }
+            guard let data, !data.isEmpty else {continue}
+            try? FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+            let source = staging.appendingPathComponent("\(index).source")
+            defer {try? FileManager.default.removeItem(at: source)}
+            do {try data.write(to: source)} catch {return nil}
+            let dest = staging.appendingPathComponent("\(index).jpg")
+            guard convertToJPEG(source, dest) else {continue}
+            let base = provider.suggestedName.map {($0 as NSString).deletingPathExtension} ?? "IMG_\(index + 1)"
+            var item = Item(kind: .image, name: (base.isEmpty ? "IMG_\(index + 1)" : base) + ".jpg", size: fileSize(dest), mime: "image/jpeg",
+                            thumbnail: thumbnail(dest), staged: dest.lastPathComponent)
+            if item.oversize {try? FileManager.default.removeItem(at: dest); item.staged = nil}
+            return item
         }
-        guard let image, image.size.width > 0, image.size.height > 0 else {return nil}
-        let pixels = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
-        let factor = min(1, maxImageEdge / max(pixels.width, pixels.height))
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1; format.opaque = true
-        // Drawing applies imageOrientation, so the JPEG is upright.
-        let size = CGSize(width: (pixels.width * factor).rounded(), height: (pixels.height * factor).rounded())
-        let rendered = UIGraphicsImageRenderer(size: size, format: format).image {_ in image.draw(in: CGRect(origin: .zero, size: size))}
-        guard let data = rendered.jpegData(compressionQuality: 0.9) else {return nil}
-        try? FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-        let dest = staging.appendingPathComponent("\(index).jpg")
-        do {try data.write(to: dest)} catch {return nil}
-        let base = provider.suggestedName.map {($0 as NSString).deletingPathExtension} ?? "IMG_\(index + 1)"
-        var item = Item(kind: .image, name: (base.isEmpty ? "IMG_\(index + 1)" : base) + ".jpg", size: Int64(data.count), mime: "image/jpeg",
-                        thumbnail: thumbnail(dest), staged: dest.lastPathComponent)
-        if item.oversize {try? FileManager.default.removeItem(at: dest); item.staged = nil}
-        return item
+        return nil
     }
 
     nonisolated private static func loadFile(_ provider: NSItemProvider, type: UTType, index: Int, staging: URL, image: Bool) async -> Item? {
@@ -232,7 +262,7 @@ final class ShareComposer: ObservableObject, Identifiable {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {return nil}
         let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
                                         kCGImageSourceCreateThumbnailWithTransform: true,
-                                        kCGImageSourceThumbnailMaxPixelSize: 252]
+                                        kCGImageSourceThumbnailMaxPixelSize: 300]
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map {UIImage(cgImage: $0)}
     }
     nonisolated static let maxImageEdge: CGFloat = 4096
@@ -457,7 +487,9 @@ private struct ShareMainPage: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            if composer.snapshot == nil || !composer.paired {
+            if composer.locked {
+                lockedView
+            } else if composer.snapshot == nil || !composer.paired {
                 unpaired
             } else {
                 ScrollView {content.padding(.horizontal, 16).padding(.bottom, 24)}
@@ -481,6 +513,24 @@ private struct ShareMainPage: View {
                     .accessibilityLabel(composer.target == nil && composer.paired ? Text("请先选择会话") : Text("发送"))
             }
         }.foregroundStyle(ShareInk.ink).padding(.horizontal, 14).frame(height: 56)
+    }
+
+    private var lockedView: some View {
+        VStack(spacing: 12) {
+            Spacer()
+            ShareIconBox(symbol: "lock", size: 64)
+            Text("Cage 已锁定").font(.system(size: 18, weight: .semibold)).foregroundStyle(ShareInk.ink).padding(.top, 6)
+            Text("验证身份后才能选择会话并发送。")
+                .font(.system(size: 14)).foregroundStyle(ShareInk.muted).multilineTextAlignment(.center)
+            Button {composer.unlock()} label: {
+                Text("解锁").font(.headline).foregroundStyle(ShareInk.paper)
+                    .frame(maxWidth: .infinity, minHeight: 52).background(ShareInk.ink, in: RoundedRectangle(cornerRadius: 16))
+            }.buttonStyle(.plain).padding(.top, 12)
+            if let message = composer.lockMessage {
+                Text(message).font(.footnote).foregroundStyle(ShareInk.muted).multilineTextAlignment(.center)
+            }
+            Spacer(); Spacer()
+        }.padding(.horizontal, 32).frame(maxWidth: 440)
     }
 
     private var unpaired: some View {
@@ -781,6 +831,7 @@ extension ShareComposer {
     static func previewArgs(_ args: [String]) -> Bool {args.contains {$0.hasPrefix("-sharepreview")}}
     static func preview(_ args: [String]) -> ShareComposer {
         let composer = ShareComposer()
+        composer.locked = args.contains("-sharepreview-locked")
         if !args.contains("-sharepreview-unpaired") {
             var snapshot = ShareStore.readSnapshot() ?? .demo()
             if args.contains("-sharepreview-oldhost") {for index in snapshot.devices.indices {snapshot.devices[index].uploads = false}}

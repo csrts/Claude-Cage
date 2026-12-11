@@ -80,6 +80,7 @@ final class AppLock: ObservableObject {
         // Screenshot hook: CAGE_TEST_ARGS="-locked" forces the lock on for this launch.
         if (ProcessInfo.processInfo.environment["CAGE_TEST_ARGS"] ?? "").split(separator: " ").contains("-locked") {forced = true}
         #endif
+        ShareStore.lockEnabled = enabled
         let center = NotificationCenter.default
         center.addObserver(forName: UIScene.willConnectNotification, object: nil, queue: .main) {[weak self] note in
             self?.connect(note.object as? UIWindowScene)
@@ -140,6 +141,9 @@ final class AppLock: ObservableObject {
         // Keep VoiceOver from reaching the app underneath the cover.
         for other in scene?.windows ?? [] where other !== window {other.accessibilityElementsHidden = shown}
         guard shown else {window?.isHidden = true; return}
+        // The keyboard lives in its own window above the cover; close it so typed text isn't left on screen.
+        for other in scene?.windows ?? [] where other !== window {other.endEditing(true)}
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         if window == nil, let scene = scene ?? UIApplication.shared.connectedScenes.compactMap({$0 as? UIWindowScene}).first {
             let window = UIWindow(windowScene: scene)
             window.windowLevel = .alert + 1
@@ -161,9 +165,11 @@ final class AppLock: ObservableObject {
             guard let self else {return}
             if success {
                 self.locked = false; self.update()
+                ShareInbox.shared.process()
             } else if let error = error as? LAError, error.code == .passcodeNotSet, !self.forced {
                 // No device passcode left: the lock can't be satisfied, so don't strand the user.
                 self.locked = false; self.update()
+                ShareInbox.shared.process()
             } else {
                 self.message = self.forced ? nil : Self.describe(error)
             }
@@ -240,6 +246,7 @@ struct AppLockSection: View {
             })) {
                 Label(method.lockTitle, systemImage: method.symbol)
             }.tint(.green)
+            .onChange(of: enabled) {_, value in ShareStore.lockEnabled = value}
             Picker("锁定间隔", selection: $interval) {
                 ForEach(LockInterval.allCases) {option in Text(option.title).tag(option.rawValue)}
             }.disabled(!enabled)

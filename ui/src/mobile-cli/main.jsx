@@ -754,6 +754,7 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, outgoing, onOpe
     if (session.single_turn || session.paused) { takenOutgoing.current = outgoing.key; outgoing.settle(false); return; }
     if (session.can_send === false) return;
     takenOutgoing.current = outgoing.key;
+    outgoing.take();
     void submitText(outgoing.text, true).then(ok => outgoing.settle(ok), () => outgoing.settle(false));
   });
   const stop = async () => {

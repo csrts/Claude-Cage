@@ -24,6 +24,8 @@
 	<string>1</string>
 	<key>CageAppGroup</key>
 	<string>group.$(CAGE_APP_ID)</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>使用面容 ID 解锁 Cage。</string>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionAttributes</key>
