@@ -815,7 +815,7 @@ extension ShareSnapshot {
         let projects: [Project] = [.init(path: cage, name: "Cage"), .init(path: website, name: zh ? "个人网站" : "Website")]
         let sessions = [
             s("preview-ui", "检查移动端界面", "Check the mobile layout", cage, "done", 180),
-            s("preview-approval", "工具审批示例", "Tool approval example", cage, "running", 20),
+            {var x = s("preview-approval", "工具审批示例", "Tool approval example", cage, "waiting", 20); x.tool = "Bash"; return x}(),
             s("preview-website", "调整首页排版", "Adjust the home page layout", website, "done", 26 * 3600),
         ]
         let mac = Device(id: "preview-mac", name: zh ? "我的电脑 · 模拟器预览" : "My Computer · Simulator Preview",

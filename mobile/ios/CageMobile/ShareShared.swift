@@ -3,6 +3,7 @@
 import Foundation
 import SwiftUI
 import UIKit
+import WidgetKit
 
 struct ShareSnapshot: Codable {
     struct Target: Codable, Equatable {var device: String; var session: String}
@@ -13,6 +14,8 @@ struct ShareSnapshot: Codable {
         var project: String
         var status: String
         var updated: Double
+        /// Tool a waiting session wants to run (name only, e.g. "Bash"); optional, shown by the widgets.
+        var tool: String? = nil
     }
     struct Device: Codable, Identifiable {
         var id: String
@@ -84,6 +87,27 @@ enum ShareStore {
         encoder.outputFormatting = [.sortedKeys]
         guard let data = try? encoder.encode(value) else {return}
         try? data.write(to: url, options: [.atomic])
+        reloadWidgets()
+    }
+
+    /// Widgets follow snapshot.json. Reloads are throttled to one per 10 s (plus a trailing one);
+    /// `force` reloads right away, e.g. when the app goes to the background.
+    private static var lastReload: TimeInterval = 0
+    private static var reloadScheduled = false
+    static func reloadWidgets(force: Bool = false) {
+        guard Thread.isMainThread else {DispatchQueue.main.async {reloadWidgets(force: force)}; return}
+        let now = Date().timeIntervalSince1970, gap: TimeInterval = 10
+        if force || now - lastReload >= gap {
+            lastReload = now
+            WidgetCenter.shared.reloadAllTimelines()
+        } else if !reloadScheduled {
+            reloadScheduled = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + gap - (now - lastReload)) {
+                reloadScheduled = false
+                lastReload = Date().timeIntervalSince1970
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+        }
     }
     /// Mirrors the app lock setting so the extension can ask for authentication before showing session titles.
     static let lockEnabledKey = "lockEnabled"

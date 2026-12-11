@@ -11,6 +11,26 @@
         }
       }
     },
+    "%@ 在线": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last online %@"
+          }
+        }
+      }
+    },
+    "%@ 更新": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updated %@"
+          }
+        }
+      }
+    },
     "%@ 有 %@，超过 48 MB 上限，不能发送。可以先压缩或分开发送。": {
       "localizations": {
         "en": {
@@ -53,6 +73,16 @@
         }
       }
     },
+    "%lld 个会话等你批准": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld waiting for you"
+          }
+        }
+      }
+    },
     "%lld 个文件": {
       "localizations": {
         "en": {
@@ -71,6 +101,26 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld 个等批准": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld waiting"
+          }
+        }
+      }
+    },
+    "%lld 个运行中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld running"
           }
         }
       }
@@ -202,6 +252,36 @@
         }
       }
     },
+    "一台电脑上等你批准和运行中的会话。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sessions waiting for you and running on one computer."
+          }
+        }
+      }
+    },
+    "个会话等你批准": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "waiting for you"
+          }
+        }
+      }
+    },
+    "个会话运行中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "running"
+          }
+        }
+      }
+    },
     "中继设置": {
       "localizations": {
         "en": {
@@ -248,6 +328,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Only Cage pairing codes are recognized"
+          }
+        }
+      }
+    },
+    "会话": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session"
           }
         }
       }
@@ -378,6 +468,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Start in %@"
+          }
+        }
+      }
+    },
+    "在 Cage 里打开这个会话。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens this session in Cage."
           }
         }
       }
@@ -602,6 +702,16 @@
         }
       }
     },
+    "待批准": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting"
+          }
+        }
+      }
+    },
     "忘记主机": {
       "localizations": {
         "en": {
@@ -622,12 +732,32 @@
         }
       }
     },
+    "快捷指令": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcuts"
+          }
+        }
+      }
+    },
     "我的电脑 · 模拟器预览": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "My Computer · Simulator Preview"
+          }
+        }
+      }
+    },
+    "所有电脑": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All Computers"
           }
         }
       }
@@ -642,12 +772,62 @@
         }
       }
     },
+    "打开 ${session}": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open ${session}"
+          }
+        }
+      }
+    },
     "打开 Cage 去连接": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Open Cage to Connect"
+          }
+        }
+      }
+    },
+    "打开 Cage 并连接这台电脑。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens Cage and connects to this computer."
+          }
+        }
+      }
+    },
+    "打开 Cage 连接电脑": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Cage to connect a computer"
+          }
+        }
+      }
+    },
+    "打开 Cage，把这段文字作为一条消息发到会话。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens Cage and sends this text to the session as a message."
+          }
+        }
+      }
+    },
+    "打开会话": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Session"
           }
         }
       }
@@ -668,6 +848,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Scan QR Code"
+          }
+        }
+      }
+    },
+    "把 ${text} 发到 ${session}": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send ${text} to ${session}"
           }
         }
       }
@@ -822,6 +1012,26 @@
         }
       }
     },
+    "昨天 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yesterday %@"
+          }
+        }
+      }
+    },
+    "未连接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
+          }
+        }
+      }
+    },
     "模拟器测试身份的指纹": {
       "localizations": {
         "en": {
@@ -872,6 +1082,16 @@
         }
       }
     },
+    "每台电脑的会话状态。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session status for each of your computers."
+          }
+        }
+      }
+    },
     "比如：按这两张截图改一下按钮间距": {
       "localizations": {
         "en": {
@@ -892,6 +1112,16 @@
         }
       }
     },
+    "没有进行中的会话": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No active sessions"
+          }
+        }
+      }
+    },
     "没能保存要发送的内容，请重试。": {
       "localizations": {
         "en": {
@@ -908,6 +1138,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Light"
+          }
+        }
+      }
+    },
+    "消息": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Message"
           }
         }
       }
@@ -942,12 +1182,42 @@
         }
       }
     },
+    "电脑": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Computer"
+          }
+        }
+      }
+    },
+    "电脑不在线": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Computer offline"
+          }
+        }
+      }
+    },
     "电脑指纹 sha256:…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Computer fingerprint sha256:…"
+          }
+        }
+      }
+    },
+    "电脑状态": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Computer Status"
           }
         }
       }
@@ -968,6 +1238,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Camera unavailable. Check camera access or use a pairing code."
+          }
+        }
+      }
+    },
+    "离线": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline"
           }
         }
       }
@@ -1002,6 +1282,16 @@
         }
       }
     },
+    "等你批准": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "waiting for you"
+          }
+        }
+      }
+    },
     "等待审批": {
       "localizations": {
         "en": {
@@ -1032,6 +1322,16 @@
         }
       }
     },
+    "给会话发消息": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send Message to Session"
+          }
+        }
+      }
+    },
     "网页": {
       "localizations": {
         "en": {
@@ -1048,6 +1348,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "HTTPS address of your VPS"
+          }
+        }
+      }
+    },
+    "要运行 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wants to run %@"
           }
         }
       }
@@ -1302,6 +1612,16 @@
         }
       }
     },
+    "连接 ${computer}": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect to ${computer}"
+          }
+        }
+      }
+    },
     "连接你的电脑": {
       "localizations": {
         "en": {
@@ -1368,6 +1688,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choose Session"
+          }
+        }
+      }
+    },
+    "选择小组件显示哪台电脑。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose which computer the widget shows."
           }
         }
       }

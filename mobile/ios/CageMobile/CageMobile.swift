@@ -806,6 +806,7 @@ struct CageMobileApp: App {
                     if connected {pairing = false; showingSettings = false}
                 }
                 .cageShareInbox(model)
+                .cageWidgetLinks(model)
                 .onChange(of: model.relay) {model.verified = false}
                 .onChange(of: model.pin) {model.verified = false}
                 .onChange(of: scenePhase) { _, phase in
