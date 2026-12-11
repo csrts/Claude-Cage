@@ -22,7 +22,7 @@ const (
 	linkOrigin  = "https://cage-mobile.invalid"
 )
 
-var sessionPath = regexp.MustCompile(`^/api/mobile/cli/sessions/[A-Fa-f0-9]{8}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{12}(/messages|/media|/upload|/stop|/approval|/open|/continue|/metadata|/account|/delete|/archive|/restore|/purge)?$`)
+var sessionPath = regexp.MustCompile(`^/api/mobile/cli/sessions/[A-Fa-f0-9]{8}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{12}(/messages|/media|/upload|/stop|/approval|/open|/continue|/metadata|/account|/delete|/archive|/restore|/purge|/changes)?$`)
 
 var surfacePath = regexp.MustCompile(`^/api/mobile/(?:browser|desktop)/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/(frame|action|close|upload)$`)
 
@@ -45,6 +45,11 @@ func allowed(method string, u *url.URL) bool {
 	}
 	if u.Path == "/api/mobile/cli/sessions" && u.RawQuery == "archived=true" {
 		return method == http.MethodGet
+	}
+	// Account quota, optionally for one session's account.
+	if u.Path == "/api/mobile/cli/usage" {
+		session, ok := strings.CutPrefix(u.RawQuery, "session=")
+		return method == http.MethodGet && (u.RawQuery == "" || ok && epochID.MatchString(session))
 	}
 	if u.RawQuery == "" {
 		switch u.Path {
@@ -69,6 +74,9 @@ func allowed(method string, u *url.URL) bool {
 	match := sessionPath.FindStringSubmatch(u.Path)
 	if match == nil {
 		return false
+	}
+	if match[1] == "/changes" {
+		return method == http.MethodGet && u.RawQuery == ""
 	}
 	if match[1] != "" {
 		return method == http.MethodPost && u.RawQuery == ""

@@ -4,6 +4,8 @@ import { Marked } from "marked";
 import { Bell, Check, ChevronRight, CircleAlert, FileText, Image as Picture, Terminal } from "lucide-react";
 import { ProjectMedia, projectMediaKind, webURL } from "./transcript-media";
 import { splitInboxMessage } from "./share-inbox.mjs";
+import { changeForTool, turnChanges } from "./session-changes.mjs";
+import { ChangeCounts } from "./session-changes-view";
 import "./transcript.css";
 
 export const TranscriptContext = createContext(null);
@@ -291,7 +293,25 @@ export const UserMessageBody = memo(function UserMessageBody({ text, pending = f
     </span>)}</>;
 });
 
+// "✎ path +31 −9" for each file an Edit/Write call of this turn changed; opens "本次改动" at that file.
+function ChangeLink({ file, openChanges, inline = false }) {
+  return <button type="button" className={"tool-change" + (inline ? " inline" : "")} onClick={() => openChanges(file.path)}
+    aria-label={file.binary ? mobileText("查看 {0} 的改动，已修改", file.path) : mobileText("查看 {0} 的改动，新增 {1} 行，删除 {2} 行", file.path, file.added || 0, file.removed || 0)}>
+    <span className="tool-change-mark" aria-hidden="true">✎</span>
+    <span className="tool-change-path">{file.path}</span>
+    {file.binary ? <small>{mobileText("已修改")}</small> : <ChangeCounts added={file.added || 0} removed={file.removed || 0} />}
+  </button>;
+}
+
+export function ToolChanges({ tools }) {
+  const context = useContext(TranscriptContext);
+  const files = useMemo(() => turnChanges(context?.changes, tools), [context?.changes, tools]);
+  if (!files.length || !context?.openChanges) return null;
+  return <div className="tool-changes">{files.map(file => <ChangeLink key={file.path} file={file} openChanges={context.openChanges} />)}</div>;
+}
+
 export function ToolActivity({ tools }) {
+  const context = useContext(TranscriptContext);
   if (!tools?.length) return null;
   const failures = tools.filter((t) => t.status === "failed").length;
   return (
@@ -310,7 +330,10 @@ export function ToolActivity({ tools }) {
             <small className={tool.status === "failed" ? "bad" : ""}>
               {statuses[tool.status] || mobileText("已调用")}
             </small>
-            {tool.detail && <p>{tool.detail}</p>}
+            {(() => {
+              const file = context?.openChanges && changeForTool(context.changes, tool);
+              return file ? <p><ChangeLink file={file} openChanges={context.openChanges} inline /></p> : tool.detail && <p>{tool.detail}</p>;
+            })()}
           </li>
         ))}
       </ul>

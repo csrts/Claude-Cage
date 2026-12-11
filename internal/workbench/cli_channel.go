@@ -161,6 +161,8 @@ type terminalConversation struct {
 	Active              bool          `json:"active"`
 	ConnectionNotice    string        `json:"connection_notice"`
 	HistoryTruncated    bool          `json:"history_truncated"`
+	WaitingTool         string        `json:"waiting_tool"`
+	Usage               *sessionUsage `json:"usage"`
 	// Token identifies the guest inputs of this view; Unchanged answers a
 	// request that already held the view for that token.
 	Token     string `json:"token"`
@@ -419,6 +421,7 @@ func (s *Server) discoverConversations(ctx context.Context, paths []string, reus
 			next.Revision++
 		}
 		next.Active = item.Active
+		next.ApprovalTool, next.AccountFailure = boundedToolName(item.WaitingTool), item.AccountFailure
 		next.Title, next.GuestConfig, next.Connection = item.Title, item.Config, item.Connection
 		next.GuestWorkspace = item.Workspace
 		var terminal *terminalSession
@@ -438,6 +441,7 @@ func (s *Server) discoverConversations(ctx context.Context, paths []string, reus
 			}
 		}
 		next.UpdatedAt = time.UnixMilli(int64(item.UpdatedAt * 1000)).UTC()
+		next.refreshState(time.Now(), next.UpdatedAt)
 		if newRecord || !reflect.DeepEqual(record, &next) {
 			if err := writePrivate(mobileRecordPath(s.profile, next.ID), &next); err != nil {
 				return err
@@ -657,6 +661,11 @@ func (s *Server) readTerminalConversation(ctx context.Context, id string, observ
 	record.Paused = current.Paused
 	record.Active = current.Active
 	record.AccountFailure = current.AccountFailure
+	record.ApprovalTool = boundedToolName(current.WaitingTool)
+	if current.Usage != nil {
+		usage := *current.Usage
+		record.Usage = &usage
+	}
 	if current.NativeHistory {
 		record.ResumeTranscript = ""
 	}
@@ -672,6 +681,7 @@ func (s *Server) readTerminalConversation(ctx context.Context, id string, observ
 			}
 		}
 	}
+	record.refreshState(time.Now(), time.UnixMilli(int64(current.UpdatedAt*1000)).UTC())
 	after, _ := json.Marshal(record)
 	if string(before) != string(after) {
 		record.Revision++

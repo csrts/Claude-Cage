@@ -47,13 +47,46 @@ enum SimulatorWorkspacePreview {
       let sequence = 0;
       const uuid = () => "preview-" + (++sequence);
       if (!crypto.randomUUID) crypto.randomUUID = uuid;
-      const snapshot = (id, workspace, title, turns = []) => ({id, workspace, title, turns,
+      const snapshot = (id, workspace, title, turns = [], usage) => ({id, workspace, title, turns, ...(usage ? {usage} : {}),
         revision: 1, generation: "simulator-preview", updated_at: new Date().toISOString()});
+      // Host batch 2 fields: state / waiting_tool / state_since, derived from the last turn.
+      const view = session => {
+        const last = session.turns.at(-1);
+        const state = !last ? "idle" : last.status === "running" ? (last.approval ? "waiting" : "running")
+          : last.status === "completed" ? "done" : last.status === "failed" ? "error" : "idle";
+        return {...session, state, ...(state === "waiting" ? {waiting_tool: last.approval.tool} : {}), state_since: session.updated_at.replace(/\.\d+Z$/, "Z")};
+      };
+      const line = (kind, old, next, text) => ({kind, old, new: next, text});
+      const changes = {files: [
+        {path: "src/LoginForm.tsx", added: 31, removed: 9, binary: false, truncated: false, hunks: [
+          {old_start: 41, new_start: 41, lines: [
+            line("context", 41, 41, "  return ("),
+            line("del", 42, null, "    <div style={{width: 320}}>"),
+            line("add", null, 42, "    <div className=\"login-actions\">"),
+            line("context", 43, 43, "      <Button primary>登录</Button>"),
+            line("add", null, 44, "      <Button>用 Apple 登录</Button>"),
+            line("context", 44, 45, "    </div>")]},
+          {old_start: 88, new_start: 89, lines: [
+            line("context", 88, 89, "export function LoginForm({ onSubmit, compact = false, providers = [\"password\", \"apple\"] }) { // long line scrolls sideways"),
+            line("del", 89, null, "  const width = 320;"),
+            line("add", null, 90, "  const width = compact ? \"100%\" : 320;")]}]},
+        {path: "src/login.css", added: 17, removed: 3, binary: false, truncated: false, hunks: [
+          {old_start: 12, new_start: 12, lines: [
+            line("del", 12, null, ".actions { width: 320px; }"),
+            line("add", null, 12, ".login-actions { display: flex;"),
+            line("add", null, 13, "  flex-wrap: wrap; gap: 12px; }")]}]},
+        {path: "public/login-hero.png", added: 0, removed: 0, binary: true, truncated: false, hunks: []}],
+        added: 48, removed: 12, truncated: false};
       const sessions = [
         snapshot("preview-ui", projects[0].path, "检查移动端界面", [{id: "turn-ui", prompt: "帮我检查移动端的布局和侧栏。",
           text: "这里是示例会话，可以查看消息排版、输入框和项目切换。\n\n你也可以新建会话，输入一条消息查看交互效果。", status: "completed"}]),
-        snapshot("preview-approval", projects[0].path, "工具审批示例", [{id: "turn-approval", prompt: "查看项目目录。", text: "需要确认以下工具调用。",
-          status: "running", approval: {id: "approval-demo", tool: "Bash", input: {command: "ls -la", description: "查看示例项目文件"}}}]),
+        snapshot("preview-approval", projects[0].path, "修复登录页的样式问题", [{id: "turn-approval", prompt: "登录页按钮在小屏上挤在一起了，帮我修一下",
+          text: "我看了 `LoginForm.tsx` 和样式文件，问题在按钮组用了固定宽度。我改成了弹性布局。", status: "running",
+          tools: [{id: "tool-edit-1", name: "Edit", detail: projects[0].path + "/src/LoginForm.tsx", status: "completed"},
+            {id: "tool-edit-2", name: "Edit", detail: projects[0].path + "/src/login.css", status: "completed"},
+            {id: "tool-bash", name: "Bash", detail: "npm test -- LoginForm", status: "called"}],
+          approval: {id: "approval-demo", tool: "Bash", input: {command: "npm test -- LoginForm", description: "运行登录表单测试"}}}],
+          {input: 21480, output: 9720, cache_read: 182000, cache_write: 4096}),
         snapshot("preview-website", projects[1].path, "调整首页排版", [{id: "turn-website", prompt: "看看首页标题的间距。",
           text: "这是第二个项目的示例会话。", status: "completed"}])
       ];
@@ -93,8 +126,12 @@ enum SimulatorWorkspacePreview {
         const path = url.pathname.replace("/api/mobile/cli", "");
         const body = options.body ? JSON.parse(options.body) : null;
         let value;
-        if (path === "/projects") value = {host: window.__cageDevices?.devices.find(d => d.id === window.__cageDevices.current)?.name || "模拟器预览", ready: true, uploads: true, projects};
-        else if (path === "/sessions" && !body) value = {sessions};
+        if (path === "/projects") value = {host: window.__cageDevices?.devices.find(d => d.id === window.__cageDevices.current)?.name || "模拟器预览", ready: true, uploads: true,
+          changes: true, usage: true, states: true, projects};
+        else if (path === "/usage") value = {available: true, account_label: "Work", status: "reported",
+          five_hour: {used_percentage: 38, resets_at: new Date(Math.round((Date.now() + 2 * 3600e3) / 3600e3) * 3600e3).toISOString()},
+          observed_at: new Date().toISOString(), checked_at: new Date().toISOString()};
+        else if (path === "/sessions" && !body) value = {sessions: sessions.map(view)};
         else if (path === "/sessions") {
           value = snapshot(uuid(), body.workspace, "新会话"); sessions.unshift(value);
         } else {
@@ -104,6 +141,7 @@ enum SimulatorWorkspacePreview {
           // The account inspector expects its own view, not the session; the preview has no accounts to switch.
           if (action === "upload") return upload(body);
           if (action === "media") return media(body);
+          if (action === "changes") return json(id === "preview-approval" ? changes : {files: [], added: 0, removed: 0, truncated: false});
           if (action === "account") return new Response(JSON.stringify({supported: false, candidates: [], session: value}), {headers: {"Content-Type": "application/json"}});
           if (action === "metadata") {
             if (body.title !== undefined) value.title = value.custom_title = body.title;
@@ -123,6 +161,7 @@ enum SimulatorWorkspacePreview {
           } else if (action === "stop") value.turns.at(-1).status = "stopped";
           if (body) {value.revision++; value.updated_at = new Date().toISOString();}
         }
+        if (value && Array.isArray(value.turns)) value = view(value);
         return new Response(JSON.stringify(value), {headers: {"Content-Type": "application/json"}});
       };
     })();

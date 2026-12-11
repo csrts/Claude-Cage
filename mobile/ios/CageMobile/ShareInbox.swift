@@ -44,6 +44,7 @@ final class ShareInbox {
         guard url.scheme?.lowercased() == "cagemobile" else {return false}
         // cagemobile://share/<id> only wakes the inbox; shares are always handled oldest first.
         if url.host == "share" {process()}
+        if url.host == "open" {WidgetLinks.shared.open(url)}
         return true
     }
 
@@ -53,6 +54,7 @@ final class ShareInbox {
 
     func process() {
         guard let model, !locked else {return}
+        WidgetLinks.shared.process()
         let shares = pending()
         guard !shares.isEmpty else {return}
         let reachable = shares.first {share in
@@ -105,6 +107,7 @@ final class ShareInbox {
     func pageLoaded(_ webView: WKWebView) {
         guard !locked, let device = model?.devices.first(where: {$0.webView === webView}) else {return}
         touch(device.id)
+        WidgetLinks.shared.pageLoaded(device.id, webView)
         if let share = oldest(for: device.id) {deliver(share.id, to: webView)}
     }
 

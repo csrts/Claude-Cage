@@ -145,7 +145,7 @@ test("the snapshot lists projects and recent sessions with a phone status", () =
     op: "snapshot", uploads: true,
     projects: [{ path: "/w/cage", name: "cage" }],
     sessions: [
-      { id: "b", title: "新会话", project: "/w/cage", status: "waiting", updated: Date.parse("2026-12-10T11:59:00Z") / 1000 },
+      { id: "b", title: "新会话", project: "/w/cage", status: "idle", updated: Date.parse("2026-12-10T11:59:00Z") / 1000 },
       { id: "a", title: "A", project: "/w/cage", status: "running", updated: Date.parse("2026-12-10T11:00:00Z") / 1000 },
       { id: "c", title: "C", project: "/w/cage", status: "idle", updated: Date.parse("2026-12-01T00:00:00Z") / 1000 },
     ],
@@ -153,6 +153,27 @@ test("the snapshot lists projects and recent sessions with a phone status", () =
   assert.equal(snapshotStatus({ updated_at: "2026-12-10T11:30:00Z" }, now), "done");
   assert.equal(shareSnapshot({ projects: [], sessions: Array.from({ length: 60 }, (_, i) => ({ id: String(i), workspace: "/w", updated_at: "" })) }).sessions.length, 50);
   assert.equal(shareSnapshot({ projects: [], sessions: [] }).uploads, false);
+});
+
+test("the snapshot uses the host state and names the waiting tool", () => {
+  const now = Date.parse("2026-12-10T12:00:00Z");
+  const at = "2026-12-10T11:00:00Z";
+  const catalog = { projects: [], sessions: [
+    { id: "w", workspace: "/w", state: "waiting", waiting_tool: "Bash", paused: false, active: true, updated_at: "2026-12-10T11:05:00Z" },
+    { id: "e", workspace: "/w", state: "error", updated_at: "2026-12-10T11:04:00Z" },
+    { id: "r", workspace: "/w", state: "running", waiting_tool: "Edit", updated_at: "2026-12-10T11:03:00Z" },
+    { id: "d", workspace: "/w", state: "done", updated_at: "2026-12-01T00:00:00Z" },
+    { id: "i", workspace: "/w", state: "idle", active: true, updated_at: "2026-11-01T00:00:00Z" },
+  ] };
+  const rows = shareSnapshot(catalog, now).sessions;
+  assert.deepEqual(rows.map(row => [row.id, row.status, row.tool]), [
+    ["w", "waiting", "Bash"], ["e", "error", undefined], ["r", "running", undefined], ["d", "done", undefined], ["i", "idle", undefined],
+  ]);
+  assert.equal("tool" in rows[2], false);
+  // Old hosts: paused is a stopped process, not an approval.
+  assert.equal(snapshotStatus({ paused: true, active: true, updated_at: at }, now), "idle");
+  assert.equal(snapshotStatus({ active: true, updated_at: at }, now), "running");
+  assert.equal(snapshotStatus({ state: "bogus", updated_at: at }, now), "idle");
 });
 
 test("the bridge is feature-detected", () => {

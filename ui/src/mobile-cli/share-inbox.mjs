@@ -162,9 +162,14 @@ export function shareSentLabel(share, textOnly) {
   return parts.join(" · ");
 }
 
-// Phone-side session status for the share extension's snapshot.
+const hostStates = new Set(["running", "waiting", "done", "error", "idle"]);
+
+// Session status for the share extension's and widgets' snapshot: the host's
+// `state` when it reports one, else a guess from the old fields. `paused`
+// means the CLI process is stopped (Ctrl-Z), not an approval.
 export function snapshotStatus(session, now = Date.now()) {
-  if (session.paused) return "waiting";
+  if (hostStates.has(session.state)) return session.state;
+  if (session.paused) return "idle";
   if (session.active || session.running) return "running";
   const updated = Date.parse(session.updated_at);
   return Number.isFinite(updated) && now - updated < 60 * 60 * 1000 ? "done" : "idle";
@@ -177,12 +182,17 @@ export function shareSnapshot(catalog, now = Date.now()) {
   const sessions = [...(catalog?.sessions || [])]
     .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))
     .slice(0, 50)
-    .map(session => ({
-      id: session.id,
-      title: session.title || mobileText("新会话"),
-      project: projectOf(session.workspace),
-      status: snapshotStatus(session, now),
-      updated: Math.floor((Date.parse(session.updated_at) || now) / 1000),
-    }));
+    .map(session => {
+      const status = snapshotStatus(session, now);
+      const tool = status === "waiting" && typeof session.waiting_tool === "string" ? session.waiting_tool.trim() : "";
+      return {
+        id: session.id,
+        title: session.title || mobileText("新会话"),
+        project: projectOf(session.workspace),
+        status,
+        ...(tool ? { tool } : {}),
+        updated: Math.floor((Date.parse(session.updated_at) || now) / 1000),
+      };
+    });
   return { op: "snapshot", projects, sessions, uploads: catalog?.uploads === true };
 }
