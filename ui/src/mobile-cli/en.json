@@ -350,5 +350,12 @@
   "读取上传缓冲失败，请重试": "Failed to read the upload buffer. Please try again",
   "无法写入项目中的 .cage/inbox 目录，请检查目录权限。": "Unable to write to the project's .cage/inbox folder. Check the folder permissions.",
   "1 张图片": "1 image",
-  "1 个文件": "1 file"
+  "1 个文件": "1 file",
+  "项目": "Projects",
+  "已连接": "Connected",
+  "切换电脑": "Switch computer",
+  "切换": "Switch",
+  "连接新电脑": "Connect a new computer",
+  "其他电脑": "Other computers",
+  "这个会话已不在电脑上。": "This session is no longer on the computer."
 }

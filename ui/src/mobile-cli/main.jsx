@@ -2,7 +2,7 @@ import { mobileBackendText, mobileLocale, mobileText } from "./language.mjs";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { Archive, ArrowLeft, ArrowUp, LoaderCircle, Monitor, RefreshCw, Square, Terminal, X } from "lucide-react";
+import { Archive, ArrowLeft, ArrowUp, LoaderCircle, Menu, Monitor, RefreshCw, Square, Terminal, X } from "lucide-react";
 import { RemoteDisplay } from "./remote-browser";
 import { CodeNavigation, ProjectTree, WorkspaceDrawer, WorkspaceSidebar, workspaceTools } from "./workspace-drawer";
 import { deviceCommand } from "./device-navigation.mjs";
@@ -19,6 +19,7 @@ import "./mobile.css";
 import { IconHints } from "../icon-hints.jsx";
 import { MessageBody, ToolActivity, TranscriptContext, UserMessageBody } from "./transcript";
 import { ShareToast, useShareInbox, useShareOutbox } from "./share-session";
+import { ChatHeaderExtras } from "./chat-header-extras";
 
 const labels = {
 	queued: mobileText("消息已送达"),
@@ -27,7 +28,10 @@ const labels = {
 };
 const nativePhone = navigator.userAgent.includes("CageMobile/1");
 const phoneWorkspace = nativePhone || location.pathname === "/";
-const tabletMedia = "(min-width: 768px) and (min-height: 540px)";
+// Two columns by available size, not by device: iPad, iPhone Duo open in any pose and
+// wide browser windows; iPhones and the Duo outer display stay single-column. The design
+// says 700 wide, but the Duo's inner display held upright is 669 pt and must get two columns.
+const tabletMedia = "(min-width: 660px) and (min-height: 500px)";
 const matchesTabletWorkspace = () => phoneWorkspace && typeof matchMedia === "function" && matchMedia(tabletMedia).matches;
 const dateFormat = new Intl.DateTimeFormat(mobileLocale, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 function displayTime(value) {
@@ -46,15 +50,8 @@ function saveRoute(next, push) {
   history[push ? "pushState" : "replaceState"]({ ...history.state, cageCLI: next }, "");
 }
 
-function Status({ value, awaitingApproval, paused, dotOnly = false }) {
-  const tr = useTranslation();
-  const label = paused ? tr("已暂停") : awaitingApproval ? mobileText("等待审批") : labels[value] || mobileText("就绪");
-  const tone = paused ? "warn" : active(value) ? "live" : value === "failed" || value === "interrupted" || value === "stopped" ? "bad" : "idle";
-  if (dotOnly) {
-    return <span className={"status-light " + tone} role="status" aria-label={label} title={label} />;
-  }
-  if (paused) return <span className="status-label" role="status">{label}</span>;
-  return <span className={"status-label " + (tone === "idle" ? "" : tone)} role="status"><i className="status-dot" />{label}</span>;
+function statusLabel(value, awaitingApproval, paused) {
+  return paused ? mobileText("已暂停") : awaitingApproval ? mobileText("等待审批") : labels[value] || mobileText("就绪");
 }
 function Notice({ children, onRetry, label = mobileText("重新读取") }) {
   return <div className="notice" role="alert">{children}
@@ -71,6 +68,14 @@ function App() {
   const [headerSlot, setHeaderSlot] = useState(null);
   const [wideWorkspace, setWideWorkspace] = useState(matchesTabletWorkspace);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  // iPhone Duo half folded like a book: the native shell reports the crease ({start, end} in CSS px).
+  const [fold, setFold] = useState(() => window.__cageFold || null);
+  useEffect(() => {
+    const update = () => setFold(window.__cageFold || null);
+    window.addEventListener("cage-fold", update);
+    update();
+    return () => window.removeEventListener("cage-fold", update);
+  }, []);
   const [drawer, setDrawer] = useState(() => phoneWorkspace && !matchesTabletWorkspace() && !history.state?.cageCLI && route().tool === "code");
   const drafts = useRef(new Map());
   const [expanded, setExpanded] = useState(() => new Map());
@@ -87,6 +92,8 @@ function App() {
   const catalogGeneration = useRef(0);
   const archivedSessions = useRef(new Set());
   const [devices, setDevices] = useState(() => window.__cageDevices || { current: "", devices: [] });
+  // Sessions whose last snapshot was waiting for an approval; the session list does not carry it.
+  const [waiting, setWaiting] = useState(() => new Set());
   const createRequest = useRef(null);
   const openBrowserRequest = useRef(null);
   const browserControls = useRef(null);
@@ -178,6 +185,14 @@ function App() {
     saveRoute(next, push); setCurrent(next); setError("");
   };
   const updateSession = useCallback((snapshot) => {
+    const last = snapshot.turns?.at(-1);
+    const asks = Boolean(last && last.status === "running" && last.approval);
+    setWaiting(old => {
+      if (old.has(snapshot.id) === asks) return old;
+      const next = new Set(old);
+      if (asks) next.add(snapshot.id); else next.delete(snapshot.id);
+      return next;
+    });
     setCatalog((old) => {
       if (!old) return old;
       const { id, workspace, title, revision, updated_at, generation, pinned, custom_title, metadata_set, active, paused } = snapshot;
@@ -299,6 +314,25 @@ function App() {
       else setDrawer(true);
     }
   };
+  // Native deep links and widgets ask for a session by id: window CustomEvent "cage-open-session" {detail:{session}}.
+  // window.__cageOpenSession covers a request made before this page listened; it is cleared once taken.
+  const [openRequest, setOpenRequest] = useState("");
+  useEffect(() => {
+    const ask = detail => { const id = detail?.session; delete window.__cageOpenSession; if (typeof id === "string" && id) setOpenRequest(id); };
+    if (window.__cageOpenSession) ask(window.__cageOpenSession);
+    const listener = event => ask(event.detail);
+    window.addEventListener("cage-open-session", listener);
+    return () => window.removeEventListener("cage-open-session", listener);
+  }, []);
+  useEffect(() => {
+    if (!openRequest || !catalog) return;
+    const target = catalog.sessions.find(s => s.id === openRequest);
+    setOpenRequest("");
+    if (!target) { setError(mobileText("这个会话已不在电脑上。")); return; }
+    if (route().displayID) browserControls.current?.close();
+    if (route().session !== target.id || route().tool !== "code") open(target.workspace, target.id, true);
+    setDrawer(false);
+  }, [openRequest, catalog]);
   useEffect(() => {
     const openArchives = () => settingsPage("archived");
     window.addEventListener("cage-open-archives", openArchives);
@@ -311,34 +345,39 @@ function App() {
     onSettings: () => settingsPage("settings"),
     nativePhone,
     onExit: exitWorkspace,
+    devices,
+    onDevice: nativePhone ? id => deviceCommand("select", { id }) : undefined,
+    onPair: nativePhone ? () => deviceCommand("pair") : undefined,
   };
   const sidebarChildren = <>
     {error && <Notice onRetry={refreshAll}>{error}</Notice>}
     {gate ? <Notice onRetry={refreshAll}>{gate}</Notice> : <ProjectTree catalog={catalog} projectPath={current.project}
       sessionID={current.tool === "code" ? session : ""} creating={creating || actionBusy} onNew={start} onAction={chooseSessionAction} formatTime={displayTime}
-      onSession={(path,id) => {open(path,id,true); setDrawer(false);}} expanded={expanded}
+      onSession={(path,id) => {open(path,id,true); setDrawer(false);}} expanded={expanded} waiting={waiting}
       toggle={(path,next) => setExpanded(previous => new Map(previous).set(path,next))} />}
   </>;
-  return <main className={["mobile-app", phoneWorkspace && "phone-workspace", nativePhone && "native-phone", wideWorkspace && "tablet-workspace"].filter(Boolean).join(" ")}>
-    <header className="topbar workspace-topbar">
-      {phoneWorkspace
-        ? <button type="button" className="icon-button" aria-haspopup={wideWorkspace ? undefined : "dialog"} aria-expanded={wideWorkspace ? sidebarOpen : drawer}
-          aria-label={wideWorkspace ? (sidebarOpen ? mobileText("收起侧栏") : mobileText("展开侧栏")) : mobileText("展开侧栏")}
-          onClick={() => wideWorkspace ? setSidebarOpen(open => !open) : setDrawer(true)}><img className="brand-mark" src={cageLogo} alt="Cage" /></button>
-        : <a className="icon-button" href="/" aria-label={mobileText("返回工作台")}><img className="brand-mark" src={cageLogo} alt="Cage" /></a>}
-      {phoneWorkspace ? (
-        current.tool === "browser" || current.tool === "claude"
-          ? <div className="workspace-address-slot" ref={setAddressSlot} />
-          : current.tool === "code" && session
-            ? <div className="topbar-chat-slot" ref={setHeaderSlot} />
-            : <div className="topbar-title-slot"><span>{current.tool === "archived" ? mobileText("已归档会话") : current.tool === "settings" ? mobileText("设置") : activeTool?.name || "Claude Code"}</span></div>
-      ) : (
-        <div className="top-actions"><div className="connection-host"><Monitor size={16} /><span>{catalog?.host || mobileText("连接电脑")}</span></div></div>
-      )}
-    </header>
+  // The sidebar ends where the fold starts and the main column starts after it, as a split view does.
+  const foldSplit = wideWorkspace && sidebarOpen && fold && fold.start >= 240 && fold.end <= window.innerWidth - 320;
+  return <main className={["mobile-app", phoneWorkspace && "phone-workspace", nativePhone && "native-phone", wideWorkspace && "tablet-workspace", foldSplit && "fold-split"].filter(Boolean).join(" ")}
+    style={foldSplit ? {"--fold-start": fold.start + "px", "--fold-gap": (fold.end - fold.start) + "px"} : undefined}>
     <div className="workspace-body">
       {wideWorkspace && sidebarOpen && <WorkspaceSidebar {...sidebarProps}>{sidebarChildren}</WorkspaceSidebar>}
       <div className="workspace-pane">
+        <header className="topbar workspace-topbar">
+          {phoneWorkspace
+            ? !wideWorkspace && <button type="button" className="icon-button drawer-toggle" aria-haspopup="dialog" aria-expanded={drawer}
+              aria-label={mobileText("展开侧栏")} onClick={() => setDrawer(true)}><Menu size={18} /></button>
+            : <a className="icon-button" href="/" aria-label={mobileText("返回工作台")}><img className="brand-mark" src={cageLogo} alt="Cage" /></a>}
+          {phoneWorkspace ? (
+            current.tool === "browser" || current.tool === "claude"
+              ? <div className="workspace-address-slot" ref={setAddressSlot} />
+              : current.tool === "code" && session
+                ? <div className="topbar-chat-slot" ref={setHeaderSlot} />
+                : <div className="topbar-title-slot"><span>{current.tool === "archived" ? mobileText("已归档会话") : current.tool === "settings" ? mobileText("设置") : activeTool?.name || "Claude Code"}</span></div>
+          ) : (
+            <div className="top-actions"><div className="connection-host"><Monitor size={16} /><span>{catalog?.host || mobileText("连接电脑")}</span></div></div>
+          )}
+        </header>
         {gate ? <Notice onRetry={refreshAll}>{gate}</Notice> : !catalog
           ? <section className="page-scroll">{error ? <Notice onRetry={refreshAll}>{error}</Notice> : <Empty icon={LoaderCircle} title={mobileText("正在读取项目…")} />}</section>
           : current.tool === "settings" || current.tool === "archived"
@@ -354,7 +393,8 @@ function App() {
               onBack={leaveDisplay} onReopen={() => selectTool(current.tool, false, openBrowserRequest.current?.url)} />
           : session
             ? <Chat key={session} id={session} drafts={drafts.current} ready={catalog.ready} visible={visible} refresh={refresh}
-              headerSlot={phoneWorkspace ? headerSlot : null}
+              headerSlot={phoneWorkspace ? headerSlot : null} wide={wideWorkspace}
+              projectName={workspace => (projects.find(p => (p.folders || [p.path]).includes(workspace)) || project)?.name || ""}
               outgoing={shareOutgoing?.session === session ? shareOutgoing : null}
               onOpenWeb={url => selectTool("browser", true, url)} onDenied={restricted} onMissing={missingSession} onSnapshot={updateSession} onBack={phoneWorkspace ? undefined : () => open(current.project)} />
           : phoneWorkspace
@@ -369,7 +409,7 @@ function App() {
   </main>;
 }
 
-function Chat({ id, drafts, ready, visible, refresh, headerSlot, outgoing, onOpenWeb, onDenied, onMissing, onSnapshot, onBack }) {
+function Chat({ id, drafts, ready, visible, refresh, headerSlot, wide, projectName, outgoing, onOpenWeb, onDenied, onMissing, onSnapshot, onBack }) {
   const tr = useTranslation();
   const [session, setSession] = useState(null);
   const [readError, setReadError] = useState("");
@@ -806,10 +846,13 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, outgoing, onOpe
   const headerContent = <>
     <div className="chat-header chat-header--inline">
       {onBack && <button type="button" className="icon-button" aria-label={mobileText("返回会话列表")} onClick={onBack}><ArrowLeft size={18} /></button>}
-      {session && <Status dotOnly value={last?.status} paused={session.paused} awaitingApproval={last?.status === "running" && last.approval} />}
-      <h1 title={session?.workspace ? `${chatTitle} — ${session.workspace}` : chatTitle}>{chatTitle}</h1>
+      <div className="chat-title">
+        <h1 title={session?.workspace ? `${chatTitle} — ${session.workspace}` : chatTitle}>{chatTitle}</h1>
+        {session && <small role="status">{[projectName?.(session.workspace), statusLabel(last?.status, last?.status === "running" && last.approval, session.paused)].filter(Boolean).join(" · ")}</small>}
+      </div>
     </div>
     {session && <SessionAccount id={id} request={request} paused={session.paused} onChanged={() => setReload(n => n + 1)} inline minimal />}
+    <ChatHeaderExtras session={session} wide={wide} />
   </>;
   return <>
     {headerSlot ? createPortal(headerContent, headerSlot) : <section className="chat-header chat-header--bar">{headerContent}</section>}

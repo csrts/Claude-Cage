@@ -35,7 +35,13 @@ final class DeviceWebBridge: NSObject, WKScriptMessageHandler {
             return
         }
         guard model.showingWorkspace, model.selectedDeviceID == id else {return}
-        if action == "home" {model.leaveWorkspace()}
+        switch action {
+        case "home": model.leaveWorkspace()
+        // The wide sidebar's computer menu and "other computers" list.
+        case "select": if let target = body["id"] as? String, target != id {model.selectDevice(target)}
+        case "pair": model.pairingRequested = true
+        default: break
+        }
     }
 }
 
@@ -54,6 +60,8 @@ final class ConnectionModel: ObservableObject {
     @Published var devices: [ConnectedDevice] = []
     @Published var selectedDeviceID: String?
     @Published var showingWorkspace = false
+    /// Set by the workspace page ("连接新电脑"); the app shows the pairing sheet and clears it.
+    @Published var pairingRequested = false
     var selectedDevice: ConnectedDevice? {devices.first {$0.id == selectedDeviceID}}
 
     private var invitation: Invitation?
@@ -412,10 +420,43 @@ private final class WorkspaceNavigation: NSObject, WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {ShareInbox.shared.pageLoaded(webView)}
 }
 
-private struct Workspace: UIViewRepresentable {
+/// The device's page. Its width picks the layout (two columns from 700×500 pt, in the page's CSS).
+/// It runs edge to edge so the sidebar and main backgrounds reach the screen edges; the page pads each
+/// column with env(safe-area-inset-*), which keeps it clear of the status bar, the home indicator and the
+/// iPhone Duo's vertical bar whichever edge it is on. The keyboard still resizes it.
+private struct Workspace: View {
     let webView: WKWebView
+    var body: some View {
+        GeometryReader { proxy in
+            WorkspaceWeb(webView: webView, fold: Self.verticalFold(proxy))
+        }.ignoresSafeArea(.container).toolbar(.hidden, for: .navigationBar)
+    }
+    /// The fold of a partially folded iPhone Duo when it runs top to bottom, in the page's coordinates.
+    /// Nil when flat, closed, folded across, or on any other device.
+    private static func verticalFold(_ proxy: GeometryProxy) -> ClosedRange<CGFloat>? {
+        if #available(iOS 27.1, *) {
+            guard let frame = proxy.reservedRegions(kind: .division, layoutDirectionBehavior: .fixed).first?.frame,
+                  frame.height > frame.width, frame.minX > 0, frame.maxX < proxy.size.width else {return nil}
+            return frame.minX...frame.maxX
+        }
+        return nil
+    }
+}
+
+private struct WorkspaceWeb: UIViewRepresentable {
+    let webView: WKWebView
+    let fold: ClosedRange<CGFloat>?
+    final class Coordinator {var script = ""}
+    func makeCoordinator() -> Coordinator {Coordinator()}
     func makeUIView(context: Context) -> WKWebView {webView}
-    func updateUIView(_ view: WKWebView, context: Context) {}
+    func updateUIView(_ view: WKWebView, context: Context) {
+        // The page lets its sidebar end at the fold so neither column sits on the crease.
+        let script = fold.map {"window.__cageFold={start:\(Int($0.lowerBound.rounded(.down))),end:\(Int($0.upperBound.rounded(.up)))};"}
+            ?? "window.__cageFold=null;"
+        guard script != context.coordinator.script else {return}
+        context.coordinator.script = script
+        view.evaluateJavaScript(script + "window.dispatchEvent(new Event('cage-fold'))")
+    }
 }
 
 enum CageStyle {
@@ -711,6 +752,7 @@ private struct SettingsScreen: View {
     @State private var themes = false
     @State private var picking = false
     @State private var confirmingForget = false
+    @State private var width: CGFloat = 0
 
     var body: some View {
         Form {
@@ -760,6 +802,9 @@ private struct SettingsScreen: View {
             }
             if !model.status.isEmpty {Section {Text(model.status).font(.footnote).foregroundStyle(.secondary)}}
         }.buttonStyle(.automatic).navigationTitle("设置").disabled(model.connecting)
+            // A readable column on iPad and the open iPhone Duo; the grouped background still fills the screen.
+            .contentMargins(.horizontal, max(0, (width - 680) / 2), for: .scrollContent)
+            .onGeometryChange(for: CGFloat.self, of: {$0.size.width}) {width = $0}
             .alert("忘记主机？", isPresented: $confirmingForget) {
                 Button("取消", role: .cancel) {}
                 Button("忘记主机", role: .destructive, action: model.forget)
@@ -804,6 +849,17 @@ struct CageMobileApp: App {
                 }
                 .onChange(of: model.showingWorkspace) { _, connected in
                     if connected {pairing = false; showingSettings = false}
+                }
+                .onChange(of: model.pairingRequested) { _, requested in
+                    guard requested else {return}
+                    model.pairingRequested = false; pairing = true
+                }
+                .onChange(of: model.devices.count) { old, new in
+                    // A computer added from the workspace's "连接新电脑": go to it.
+                    if new > old, model.showingWorkspace {pairing = false}
+                }
+                .onChange(of: model.selectedDeviceID) { _, _ in
+                    if model.showingWorkspace {pairing = false}
                 }
                 .cageShareInbox(model)
                 .cageWidgetLinks(model)

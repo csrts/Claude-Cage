@@ -6,6 +6,7 @@
   --ink: #303231;
   --muted: #626661;
   --paper: #fff;
+  --card: #fff;
   --surround: #f4f5f3;
   --soft: #f3f4f0;
   --line: #dedfd9;
@@ -17,6 +18,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
+    --card: #1e201e;
     --ink: #e6e7e3; --muted: #abb0a8; --paper: #1e201e; --surround: #171917;
     --soft: #292d29; --line: #414640; --selected: #364438; --focus: #95bc98;
     --green: #a0c8a4; --error: #ffa49b; --button-ink: #1e201e;
@@ -34,7 +36,12 @@ button:disabled { opacity: .48; cursor: default; }
   background: var(--paper);
 }
 .mobile-app:not(.native-phone) { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
-.mobile-app.native-phone { --safe-bottom: 0px; }
+/* The app draws edge to edge; each column keeps its own safe area (the iPhone Duo's vertical bar, the status bar, the home indicator). */
+.native-phone .workspace-pane { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+.native-phone .workspace-sidebar { padding: env(safe-area-inset-top) 0 0 env(safe-area-inset-left); }
+.native-phone.tablet-workspace .workspace-pane { padding-left: 0; }
+.native-phone .workspace-drawer { padding: env(safe-area-inset-top) 0 0 env(safe-area-inset-left); }
+.native-phone .page-scroll { padding-bottom: max(24px, env(safe-area-inset-bottom)); }
 .topbar {
   position: relative; z-index: 3;
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -203,14 +210,66 @@ h2 { font-size: 17px; line-height: 1.45; font-weight: 620; }
 .workspace-pane { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
 .workspace-sidebar {
   display: flex; flex-direction: column; flex: none;
-  width: clamp(268px, 28vw, 320px); min-height: 0; overflow: hidden;
-  border-right: 1px solid var(--line); background: var(--paper);
+  width: clamp(268px, 30vw, 320px); min-height: 0; overflow: hidden;
+  border-right: 1px solid var(--line);
 }
+/* iPhone Duo open in landscape and larger: the system sidebar width. */
+@media (min-width: 880px) { .workspace-sidebar { width: 320px; } }
+/* Sidebar and drawer sit on "soft"; rows that cover their swipe actions follow it. */
+.workspace-sidebar, .workspace-drawer { --paper: var(--soft); background: var(--soft); }
+/* Two columns: conversation, header and composer share one centred 760px column. */
 .tablet-workspace .chat-header:not(.chat-header--inline),
 .tablet-workspace .transcript,
-.tablet-workspace .page-scroll { padding-inline: max(28px, calc((100% - 820px) / 2)); }
-.tablet-workspace .compose { padding-inline: max(24px, calc((100% - 820px) / 2)); }
+.tablet-workspace .page-scroll { padding-inline: max(24px, calc((100% - 760px) / 2)); }
+.tablet-workspace .compose { padding-inline: max(24px, calc((100% - 760px) / 2)); }
+.tablet-workspace .workspace-topbar { padding-inline: max(24px, calc((100% - 760px) / 2)); }
 .tablet-workspace .message.user { margin-left: clamp(24px, 14%, 140px); }
+
+/* 52pt main header: title, "project · status", and the changes/usage slot on the right. */
+.phone-workspace .workspace-topbar { min-height: 52px; }
+.chat-title { display: grid; flex: 1; min-width: 0; gap: 1px; }
+.chat-title h1 { font-size: 16px; font-weight: 600; }
+.chat-title small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+.chat-header-extras { display: flex; align-items: center; gap: 6px; flex: none; }
+.drawer-toggle { width: 36px; min-height: 36px; height: 36px; background: var(--soft); border-radius: 10px; color: var(--ink); }
+.drawer-toggle::after { content: ""; position: absolute; inset: -4px; }
+.drawer-toggle { position: relative; }
+
+/* Sidebar: computer header, tools, projects, other computers. */
+.sidebar-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--muted); opacity: .6; }
+.sidebar-dot.live { background: #3e8e56; opacity: 1; }
+.sidebar-dot.warn { background: #d49b38; opacity: 1; }
+@media (prefers-color-scheme: dark) { .sidebar-dot.live { background: #7fcb91; } .sidebar-dot.warn { background: #e3b566; } }
+.computer-header { position: relative; flex: none; display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 10px 10px 10px 18px; border-bottom: 1px solid var(--line); }
+.computer-name { display: grid; flex: 1; min-width: 0; }
+.computer-name h2 { font-size: 16px; font-weight: 600; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.computer-name small, .computer-menu-name small { font-size: 12px; color: var(--muted); }
+.computer-switch { display: flex; align-items: center; gap: 3px; flex: none; min-height: 44px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font-size: 14px; }
+.computer-switch:hover, .computer-switch[aria-expanded="true"] { background: var(--selected); color: var(--ink); }
+.computer-menu { position: absolute; z-index: 10; top: calc(100% - 6px); right: 10px; left: 18px; max-height: 60vh; overflow-y: auto; padding: 4px;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--card); box-shadow: 0 10px 30px rgb(0 0 0 / 12%); }
+.computer-menu button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 10px; border: 0; border-radius: 10px; background: transparent; text-align: left; }
+.computer-menu button:hover { background: var(--soft); }
+.computer-menu-name { display: grid; flex: 1; min-width: 0; }
+.computer-menu-name strong { font-weight: 500; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.computer-menu .computer-menu-pair { border-top: 1px solid var(--line); border-radius: 0 0 10px 10px; margin-top: 4px; color: var(--ink); font-size: 15px; }
+.tool-icon { display: grid; place-items: center; width: 26px; height: 26px; flex: none; border-radius: 7px; background: var(--card); color: var(--ink); }
+.workspace-sidebar .tool-link, .workspace-drawer .tool-link { min-height: 44px; gap: 11px; padding: 8px 10px; font-weight: 450; border-radius: 10px; }
+.sidebar-heading { display: flex; align-items: center; justify-content: space-between; min-height: 40px; margin: 0 0 2px 10px; }
+.sidebar-heading h2 { font-size: 13px; font-weight: 600; color: var(--muted); }
+.workspace-sidebar .project-tree, .workspace-drawer .project-tree { margin-top: 14px; padding-top: 8px; }
+.workspace-sidebar .project-tree > h2, .workspace-drawer .project-tree > h2 { display: none; }
+.tree-chevron { transition: transform 140ms ease; }
+.tree-folder[aria-expanded="true"] .tree-chevron { transform: rotate(90deg); }
+.workspace-sidebar .tree-sessions, .workspace-drawer .tree-sessions { margin: 0 0 6px; padding: 0; border: 0; }
+.tree-sessions .session-select { min-height: 44px; gap: 10px; padding: 4px 10px; border-radius: 10px; }
+.tree-sessions .row-detail { gap: 0; }
+.tree-sessions .row-detail strong { font-size: 15px; }
+.tree-sessions .row-detail small { font-size: 12px; }
+.other-computers { margin-top: 14px; padding-top: 8px; border-top: 1px solid var(--line); }
+.other-computers ul { list-style: none; margin: 0; padding: 0; }
+.other-computers button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 4px 10px; border: 0; border-radius: 10px; background: transparent; text-align: left; }
+.other-computers button:hover { background: var(--selected); }
 
 .swipe-session { position:relative; overflow:hidden; border-radius:8px; list-style:none; }
 .session-slide { display:flex; position:relative; background:var(--paper); transition:width 180ms ease; touch-action:pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
@@ -250,3 +309,10 @@ h2 { font-size: 17px; line-height: 1.45; font-weight: 620; }
 .inbox-file { display: flex; align-items: center; gap: 8px; margin-block: 6px; min-height: 44px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px;
   background: var(--soft); overflow-wrap: anywhere; }
 .inbox-file svg { flex: none; color: var(--muted); }
+/* iPhone Duo half folded: sidebar | crease | main, nothing interactive on the crease. */
+.fold-split .workspace-sidebar { width: var(--fold-start); }
+.mobile-app.tablet-workspace.fold-split .workspace-pane { padding-left: var(--fold-gap); }
+/* Settings and exit share one row so the sidebar keeps its height for projects. */
+.workspace-sidebar .drawer-footer, .workspace-drawer .drawer-footer { display: flex; gap: 4px; }
+.workspace-sidebar .drawer-exit, .workspace-drawer .drawer-exit { flex: 1; min-width: 0; }
+.workspace-sidebar .drawer-content, .workspace-drawer .drawer-content { padding-top: 8px; }
