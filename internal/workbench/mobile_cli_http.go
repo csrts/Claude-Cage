@@ -27,6 +27,7 @@ func (s *Server) mobileCLIRoutes(mux routeRegistrar) {
 	mux.HandleFunc("GET /api/mobile/cli/sessions/{id}", s.mobileSessionView)
 	mux.HandleFunc("POST /api/mobile/cli/sessions/{id}/media", s.mobileSessionMedia)
 	mux.HandleFunc("POST /api/mobile/cli/sessions/{id}/messages", s.mobileMessage)
+	mux.HandleFunc("POST /api/mobile/cli/sessions/{id}/upload", s.mobileSessionUpload)
 	mux.HandleFunc("POST /api/mobile/cli/sessions/{id}/stop", s.mobileStop)
 	mux.HandleFunc("POST /api/mobile/cli/sessions/{id}/approval", s.mobileApprovalResponse)
 	mux.HandleFunc("POST /api/mobile/cli/sessions/{id}/open", s.mobileOpenTerminal)
@@ -293,7 +294,7 @@ func (s *Server) mobileProjects(w http.ResponseWriter, r *http.Request) {
 	shared := sharedCLILauncher(claudeTerminalCommand(s.preferences))
 	s.mu.Unlock()
 	name, _ := os.Hostname()
-	jsonReply(w, map[string]any{"projects": projects, "ready": ready, "host": name, "shared_sessions": shared})
+	jsonReply(w, map[string]any{"projects": projects, "ready": ready, "host": name, "shared_sessions": shared, "uploads": true})
 }
 func (s *Server) mobileSessions(w http.ResponseWriter, r *http.Request) {
 	paths, err := s.projectPaths()

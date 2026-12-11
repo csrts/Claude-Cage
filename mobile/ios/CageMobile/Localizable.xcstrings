@@ -1,0 +1,1487 @@
+{
+  "sourceLanguage": "zh-Hans",
+  "strings": {
+    "%@ 上的 Cage 版本较旧，不能接收图片和文件。请在电脑上更新 Cage；这次只会发送附言文字。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cage on %@ is out of date and can't receive images or files. Update Cage on the computer; only your note will be sent this time."
+          }
+        }
+      }
+    },
+    "%@ 有 %@，超过 48 MB 上限，不能发送。可以先压缩或分开发送。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ is %2$@, over the 48 MB limit, and can't be sent. Compress it or send it separately."
+          }
+        }
+      }
+    },
+    "%@在线": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Online %@"
+          }
+        }
+      }
+    },
+    "%lld 个会话": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld session"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld sessions"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 个文件": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 个链接": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld link"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld links"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 张图片": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld image"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld images"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "1 分钟": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Minute"
+          }
+        }
+      }
+    },
+    "1 小时": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Hour"
+          }
+        }
+      }
+    },
+    "15 分钟": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "15 Minutes"
+          }
+        }
+      }
+    },
+    "5 分钟": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 Minutes"
+          }
+        }
+      }
+    },
+    "Cage": {
+      "shouldTranslate": false
+    },
+    "Cage 官方中继": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Official Cage Relay"
+          }
+        }
+      }
+    },
+    "Cage 已锁定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cage Is Locked"
+          }
+        }
+      }
+    },
+    "Linux 工作站 · 模拟器预览": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linux Workstation · Simulator Preview"
+          }
+        }
+      }
+    },
+    "Optic ID 锁": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optic ID Lock"
+          }
+        }
+      }
+    },
+    "中继设置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay Settings"
+          }
+        }
+      }
+    },
+    "中继设置已保存。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay settings saved."
+          }
+        }
+      }
+    },
+    "临时邀请已过期，请重新连接或导入新邀请。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The temporary invitation has expired. Reconnect or import a new one."
+          }
+        }
+      }
+    },
+    "主题": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Theme"
+          }
+        }
+      }
+    },
+    "仅识别 Cage 配对码": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only Cage pairing codes are recognized"
+          }
+        }
+      }
+    },
+    "使用自建中继": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Self-Hosted Relay"
+          }
+        }
+      }
+    },
+    "使用配对码": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Pairing Code"
+          }
+        }
+      }
+    },
+    "保存中继设置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Relay Settings"
+          }
+        }
+      }
+    },
+    "保存已核对的主机": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Verified Host"
+          }
+        }
+      }
+    },
+    "保留连接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stay Connected"
+          }
+        }
+      }
+    },
+    "刚刚": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Just now"
+          }
+        }
+      }
+    },
+    "发送": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send"
+          }
+        }
+      }
+    },
+    "发送到": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send To"
+          }
+        }
+      }
+    },
+    "发送到 Cage": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send to Cage"
+          }
+        }
+      }
+    },
+    "取消": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        }
+      }
+    },
+    "取消连接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnect"
+          }
+        }
+      }
+    },
+    "取消连接？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnect?"
+          }
+        }
+      }
+    },
+    "在 %@ 里开始": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start in %@"
+          }
+        }
+      }
+    },
+    "在 Cage 里扫码连接电脑后，就可以把图片、文件和链接发到会话。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect a computer in Cage by scanning its QR code, then you can send images, files, and links to a session."
+          }
+        }
+      }
+    },
+    "在电脑的 Cage 设置中打开「远程连接」，生成配对二维码或复制配对码。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On your computer, open Remote Connection in Cage Settings to show a pairing QR code or copy a pairing code."
+          }
+        }
+      }
+    },
+    "在线状态是 Cage 最后一次打开时的情况。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Online status is as of the last time Cage was open."
+          }
+        }
+      }
+    },
+    "填写内容与连接文件不一致，请重新核对。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The details don't match the connection file. Check them again."
+          }
+        }
+      }
+    },
+    "复制手机指纹": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Phone Fingerprint"
+          }
+        }
+      }
+    },
+    "外观": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearance"
+          }
+        }
+      }
+    },
+    "安全": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Security"
+          }
+        }
+      }
+    },
+    "安装包缺少工作台资源。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The app is missing its workspace resources."
+          }
+        }
+      }
+    },
+    "导入连接文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import Connection File"
+          }
+        }
+      }
+    },
+    "将 Cage 配对二维码放入框内\n在电脑「设置 → 远程连接」中生成": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Place the Cage pairing QR code inside the frame\nCreate it in Settings → Remote Connection on your computer"
+          }
+        }
+      }
+    },
+    "将关闭这台设备的连接。已保存的配对信息会保留。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This closes the connection to this device. Saved pairing info is kept."
+          }
+        }
+      }
+    },
+    "将移除这台电脑的地址、指纹和重连凭据。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This removes the computer's address, fingerprint, and reconnection credentials."
+          }
+        }
+      }
+    },
+    "已保存主机指纹。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host fingerprint saved."
+          }
+        }
+      }
+    },
+    "已保存这台电脑，可以重新连接。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Computer saved. You can reconnect now."
+          }
+        }
+      }
+    },
+    "已完成": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        }
+      }
+    },
+    "已导入本次临时邀请。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temporary invitation imported."
+          }
+        }
+      }
+    },
+    "已归档会话": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archived Sessions"
+          }
+        }
+      }
+    },
+    "已忘记主机。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host forgotten."
+          }
+        }
+      }
+    },
+    "已核对电脑指纹": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Computer Fingerprint Verified"
+          }
+        }
+      }
+    },
+    "已连接电脑": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected Computer"
+          }
+        }
+      }
+    },
+    "已连接设备": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected Devices"
+          }
+        }
+      }
+    },
+    "开启后，启动 Cage 或离开超过锁定间隔时需要验证身份。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When on, Cage asks you to authenticate at launch and after you've been away longer than the lock interval."
+          }
+        }
+      }
+    },
+    "忘记主机": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forget Host"
+          }
+        }
+      }
+    },
+    "忘记主机？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forget Host?"
+          }
+        }
+      }
+    },
+    "我的电脑 · 模拟器预览": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My Computer · Simulator Preview"
+          }
+        }
+      }
+    },
+    "手机指纹已复制": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phone fingerprint copied"
+          }
+        }
+      }
+    },
+    "打开 Cage 去连接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Cage to Connect"
+          }
+        }
+      }
+    },
+    "扫描电脑二维码": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan Computer QR Code"
+          }
+        }
+      }
+    },
+    "扫码连接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan QR Code"
+          }
+        }
+      }
+    },
+    "指纹与连接文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fingerprints & Connection Files"
+          }
+        }
+      }
+    },
+    "搜索会话": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search sessions"
+          }
+        }
+      }
+    },
+    "文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files"
+          }
+        }
+      }
+    },
+    "文件无效或临时邀请已过期，请重新导入。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is invalid or the invitation has expired. Import it again."
+          }
+        }
+      }
+    },
+    "文字": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text"
+          }
+        }
+      }
+    },
+    "新建会话": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Session"
+          }
+        }
+      }
+    },
+    "无法取得设备公钥。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't get the device public key."
+          }
+        }
+      }
+    },
+    "无法安全保存主机，请解锁手机后重试。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't save the host securely. Unlock your phone and try again."
+          }
+        }
+      }
+    },
+    "无法打开手机工作台。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't open the mobile workspace."
+          }
+        }
+      }
+    },
+    "无法设置设备密钥访问权限。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't set access permissions for the device key."
+          }
+        }
+      }
+    },
+    "无法读取二维码，请重试或使用配对码。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read the QR code. Try again or use a pairing code."
+          }
+        }
+      }
+    },
+    "无法读取已保存的凭据，请解锁手机或重新导入连接文件。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't read the saved credentials. Unlock your phone or import the connection file again."
+          }
+        }
+      }
+    },
+    "无法读取已保存的连接，请解锁手机后重新打开。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't read the saved connection. Unlock your phone and reopen Cage."
+          }
+        }
+      }
+    },
+    "无法读取设备密钥。请先解锁 iPhone。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't read the device key. Unlock your iPhone first."
+          }
+        }
+      }
+    },
+    "无法读取设备指纹。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't read the device fingerprint."
+          }
+        }
+      }
+    },
+    "模拟器测试身份的指纹": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator Test Identity Fingerprint"
+          }
+        }
+      }
+    },
+    "模拟器预览 · 即将进入示例工作台": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator preview · Opening a sample workspace"
+          }
+        }
+      }
+    },
+    "正在与电脑配对…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pairing with your computer…"
+          }
+        }
+      }
+    },
+    "正在恢复与电脑的连接…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restoring connection to your computer…"
+          }
+        }
+      }
+    },
+    "正在验证电脑并连接…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifying computer and connecting…"
+          }
+        }
+      }
+    },
+    "比如：按这两张截图改一下按钮间距": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "e.g. Fix the button spacing like in these screenshots"
+          }
+        }
+      }
+    },
+    "没有匹配的会话": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching sessions"
+          }
+        }
+      }
+    },
+    "没能保存要发送的内容，请重试。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save what you're sending. Try again."
+          }
+        }
+      }
+    },
+    "浅色": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Light"
+          }
+        }
+      }
+    },
+    "深色": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dark"
+          }
+        }
+      }
+    },
+    "点“发送”后会打开 Cage 完成发送。内容只经过你的加密连接，不上传别处。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tapping Send opens Cage to finish sending. Your content only travels over your encrypted connection and isn't uploaded anywhere else."
+          }
+        }
+      }
+    },
+    "照片": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photos"
+          }
+        }
+      }
+    },
+    "电脑指纹 sha256:…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Computer fingerprint sha256:…"
+          }
+        }
+      }
+    },
+    "电脑连接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Computer Connection"
+          }
+        }
+      }
+    },
+    "相机暂不可用，请检查相机权限或使用配对码。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Camera unavailable. Check camera access or use a pairing code."
+          }
+        }
+      }
+    },
+    "移除未完成，请解锁手机后重试。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't remove the host. Unlock your phone and try again."
+          }
+        }
+      }
+    },
+    "空闲": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idle"
+          }
+        }
+      }
+    },
+    "立即": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Immediately"
+          }
+        }
+      }
+    },
+    "等待审批": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for you"
+          }
+        }
+      }
+    },
+    "签名摘要长度无效。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid signature digest length."
+          }
+        }
+      }
+    },
+    "粘贴电脑上的一次性配对码": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste the one-time pairing code from your computer"
+          }
+        }
+      }
+    },
+    "网页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web Page"
+          }
+        }
+      }
+    },
+    "自建 VPS 的 HTTPS 地址": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTTPS address of your VPS"
+          }
+        }
+      }
+    },
+    "解锁": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock"
+          }
+        }
+      }
+    },
+    "解锁 Cage": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock Cage"
+          }
+        }
+      }
+    },
+    "触控 ID 锁": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch ID Lock"
+          }
+        }
+      }
+    },
+    "设备公钥格式无效。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The device public key is invalid."
+          }
+        }
+      }
+    },
+    "设备安全芯片无法创建设备密钥。请使用已解锁的 iPhone。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Secure Enclave couldn't create a device key. Use an unlocked iPhone."
+          }
+        }
+      }
+    },
+    "设备密码锁": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passcode Lock"
+          }
+        }
+      }
+    },
+    "设备密钥签名失败。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signing with the device key failed."
+          }
+        }
+      }
+    },
+    "设备连接已失效，请重新连接。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The device connection was lost. Please reconnect."
+          }
+        }
+      }
+    },
+    "设置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings"
+          }
+        }
+      }
+    },
+    "请与电脑上独立显示的指纹核对，再保存这台主机。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare with the fingerprint shown on your computer, then save this host."
+          }
+        }
+      }
+    },
+    "请先在系统设置中设置设备密码。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set a device passcode in the Settings app first."
+          }
+        }
+      }
+    },
+    "请先核对并保存这台主机。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verify and save this host first."
+          }
+        }
+      }
+    },
+    "请先连接这台电脑": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect to this computer first"
+          }
+        }
+      }
+    },
+    "请先选择会话": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a session first"
+          }
+        }
+      }
+    },
+    "请填写有效的 HTTPS 地址。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a valid HTTPS address."
+          }
+        }
+      }
+    },
+    "请填写有效的中继地址，核对电脑指纹后再保存。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a valid relay address and verify the computer fingerprint before saving."
+          }
+        }
+      }
+    },
+    "请导入连接文件或有效的临时邀请。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import a connection file or a valid temporary invitation."
+          }
+        }
+      }
+    },
+    "请扫描电脑「设置 → 远程连接」中的 Cage 配对二维码": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan the Cage pairing QR code from Settings → Remote Connection on your computer"
+          }
+        }
+      }
+    },
+    "跟随系统": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System"
+          }
+        }
+      }
+    },
+    "运行中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running"
+          }
+        }
+      }
+    },
+    "返回": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        }
+      }
+    },
+    "还没有在线记录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not seen online yet"
+          }
+        }
+      }
+    },
+    "还没有连接电脑": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Computer Connected"
+          }
+        }
+      }
+    },
+    "这台手机的指纹": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Phone's Fingerprint"
+          }
+        }
+      }
+    },
+    "这台电脑还没有会话": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No sessions on this computer yet"
+          }
+        }
+      }
+    },
+    "连接你的电脑": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect Your Computer"
+          }
+        }
+      }
+    },
+    "连接工作台": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Workspace"
+          }
+        }
+      }
+    },
+    "连接文件或指纹格式无效。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection file or fingerprint is invalid."
+          }
+        }
+      }
+    },
+    "连接未完成。请核对中继、双方指纹，并使用新邀请。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection didn't finish. Check the relay and both fingerprints, and use a new invitation."
+          }
+        }
+      }
+    },
+    "连接未完成。请确认电脑上的连接服务正在运行，再点重新连接。若已更换凭据，请导入新的连接文件。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection didn't finish. Make sure the connection service is running on your computer, then tap Reconnect. If the credentials changed, import a new connection file."
+          }
+        }
+      }
+    },
+    "连接电脑": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect to Computer"
+          }
+        }
+      }
+    },
+    "选择会话": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Session"
+          }
+        }
+      }
+    },
+    "选择电脑": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Computer"
+          }
+        }
+      }
+    },
+    "部分设备的连接已失效，请重新连接。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some device connections were lost. Please reconnect."
+          }
+        }
+      }
+    },
+    "配对未完成。请确认两端使用同一中继，再扫描新二维码。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pairing didn't finish. Make sure both sides use the same relay, then scan a new QR code."
+          }
+        }
+      }
+    },
+    "配对码": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pairing Code"
+          }
+        }
+      }
+    },
+    "重新连接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect"
+          }
+        }
+      }
+    },
+    "锁定间隔": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lock After"
+          }
+        }
+      }
+    },
+    "长按设备可取消连接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Long-press a device to disconnect"
+          }
+        }
+      }
+    },
+    "附一句话（可选）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a note (optional)"
+          }
+        }
+      }
+    },
+    "面容 ID 锁": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Face ID Lock"
+          }
+        }
+      }
+    },
+    "验证身份以开启应用锁": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Authenticate to turn on app lock"
+          }
+        }
+      }
+    },
+    "验证身份后才能选择会话并发送。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Authenticate to choose a session and send."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

@@ -17,7 +17,8 @@ import { PausedSession } from "../paused-session";
 import { useTranslation } from "../interface-language.mjs";
 import "./mobile.css";
 import { IconHints } from "../icon-hints.jsx";
-import { MessageBody, ToolActivity, TranscriptContext } from "./transcript";
+import { MessageBody, ToolActivity, TranscriptContext, UserMessageBody } from "./transcript";
+import { ShareToast, useShareInbox, useShareOutbox } from "./share-session";
 
 const labels = {
 	queued: mobileText("消息已送达"),
@@ -240,12 +241,23 @@ function App() {
       updateSession(session);
       setExpanded(previous => new Map(previous).set(target.path, true));
       open(target.path, session.id, true); setDrawer(false);
+      return session;
     } catch (error) {
       if (generation !== pageGeneration.current) return;
       if (error.status && error.status < 500) createRequest.current = null;
       if (accessDenied(error)) restricted(error); else setError(error.message);
     } finally { createBusy.current = false; setCreating(false); }
   };
+  const [shareOutgoing, sendShare] = useShareOutbox();
+  const shareInbox = useShareInbox({
+    catalog,
+    openSession: useCallback(target => {
+      if (route().displayID) browserControls.current?.close();
+      open(target.workspace, target.id, true); setDrawer(false);
+    }, []),
+    createSession: start,
+    sendToSession: sendShare,
+  });
   const session = current.session;
   const selectTool = (tool, push = true, url = "") => {
     if (tool !== current.tool || !push) {
@@ -343,6 +355,7 @@ function App() {
           : session
             ? <Chat key={session} id={session} drafts={drafts.current} ready={catalog.ready} visible={visible} refresh={refresh}
               headerSlot={phoneWorkspace ? headerSlot : null}
+              outgoing={shareOutgoing?.session === session ? shareOutgoing : null}
               onOpenWeb={url => selectTool("browser", true, url)} onDenied={restricted} onMissing={missingSession} onSnapshot={updateSession} onBack={phoneWorkspace ? undefined : () => open(current.project)} />
           : phoneWorkspace
             ? <div className="workspace-placeholder"><Terminal size={28} /><p>{project ? mobileText("在侧栏选择或新建会话") : mobileText("请选择远程工具")}</p></div>
@@ -352,10 +365,11 @@ function App() {
     {phoneWorkspace && !wideWorkspace && <WorkspaceDrawer open={drawer} onClose={() => setDrawer(false)} {...sidebarProps}>{sidebarChildren}</WorkspaceDrawer>}
     {sessionAction && <SessionActionDialog key={sessionAction.kind + sessionAction.session.id} action={sessionAction} busy={actionBusy}
       error={sessionActionError} onCancel={() => setSessionAction(null)} onSubmit={body => mutateSession(sessionAction.kind, sessionAction.session, body)}/>}
+    <ShareToast toast={shareInbox.toast} onDismiss={shareInbox.dismiss} />
   </main>;
 }
 
-function Chat({ id, drafts, ready, visible, refresh, headerSlot, onOpenWeb, onDenied, onMissing, onSnapshot, onBack }) {
+function Chat({ id, drafts, ready, visible, refresh, headerSlot, outgoing, onOpenWeb, onDenied, onMissing, onSnapshot, onBack }) {
   const tr = useTranslation();
   const [session, setSession] = useState(null);
   const [readError, setReadError] = useState("");
@@ -567,8 +581,10 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, onOpenWeb, onDe
     input.style.height = "24px";
     input.style.height = Math.min(input.scrollHeight, 144) + "px";
   }, [draft]);
-  const dispatchMessage = useCallback(async (item) => {
-    if (actionBusy.current) return;
+  // Resolves true once the message was sent, is being confirmed or waits in
+  // the queue; false when it came back (shared messages leave the draft as is).
+  const dispatchMessage = useCallback(async (item, shared = false) => {
+    if (actionBusy.current) return false;
     actionBusy.current = true; setBusy(true); setActionError("");
     setSendProgress(mobileText("正在发送消息…"));
     try {
@@ -582,17 +598,19 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, onOpenWeb, onDe
       persistDraftState(draftRef.current, item, queueRef.current, queuePausedRef.current, waitingTurnIdRef.current);
       const snapshot = await request(sessionPath(id) + "/messages", { body: item });
       if (live.current) { conflictIdRef.current = null; accept(snapshot, generation); setReload(n => n + 1); }
+      return true;
     } catch (error) {
-      if (!live.current) return;
+      if (!live.current) return false;
       if (accessDenied(error)) onDenied(error);
       else if (submission.current) {
-        const next = reconcileDispatchError({
+        const reconciled = reconcileDispatchError({
           error,
           item,
           draft: draftRef.current,
           queue: queueRef.current,
           previousConflictId: conflictIdRef.current,
         });
+        const next = shared && reconciled.draft === item.text && draftRef.current !== item.text ? {...reconciled, draft: draftRef.current} : reconciled;
         conflictIdRef.current = next.conflictId;
         if (!next.keepPending) {
           submission.current = null;
@@ -624,7 +642,9 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, onOpenWeb, onDe
         setActionError(next.actionError);
         if (!next.uncertain) setSendProgress("");
         if (next.reload) setReload((n) => n + 1);
+        return next.keepPending || next.queue.some(queued => queued.request_id === item.request_id);
       }
+      return false;
     } finally { actionBusy.current = false; if (live.current) setBusy(false); }
   }, [id, accept, onDenied, persistDraftState]);
   const removeQueued = useCallback((requestId) => {
@@ -688,9 +708,13 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, onOpenWeb, onDe
     event?.preventDefault();
     const text = draft.trim();
     if (!text || !ready || !session || session.single_turn || session.paused || session.can_send === false) return;
-    const item = { request_id: crypto.randomUUID(), text };
     draftRef.current = "";
     setDraft("");
+    await submitText(text);
+  };
+  // Sends now or queues, like the composer; the draft stays untouched.
+  const submitText = async (text, shared = false) => {
+    const item = { request_id: crypto.randomUUID(), text };
     follow.current = true;
     if (canSendImmediately({
       running,
@@ -703,8 +727,7 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, onOpenWeb, onDe
       queueLength: queueRef.current.length,
       queuePaused: queuePausedRef.current,
     })) {
-      await dispatchMessage(item);
-      return;
+      return dispatchMessage(item, shared);
     }
     const nextQueue = enqueueMessage(queueRef.current, item);
     queueRef.current = nextQueue;
@@ -712,7 +735,7 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, onOpenWeb, onDe
     if (!waitingTurnIdRef.current && !queuePausedRef.current) {
       waitingTurnIdRef.current = activeTurnIdForQueue(latest.current, submission.current);
     }
-    persistDraftState("", submission.current, nextQueue, queuePausedRef.current, waitingTurnIdRef.current);
+    persistDraftState(draftRef.current, submission.current, nextQueue, queuePausedRef.current, waitingTurnIdRef.current);
     if (shouldRetryOnQueueAction({
       readError,
       connectionError,
@@ -722,7 +745,18 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, onOpenWeb, onDe
     })) {
       retry(!uncertain);
     }
+    return true;
   };
+  // A message shared from another app, sent once the session can take it.
+  const takenOutgoing = useRef("");
+  useEffect(() => {
+    if (!outgoing || takenOutgoing.current === outgoing.key || !ready || !session) return;
+    if (session.single_turn || session.paused) { takenOutgoing.current = outgoing.key; outgoing.settle(false); return; }
+    if (session.can_send === false) return;
+    takenOutgoing.current = outgoing.key;
+    outgoing.take();
+    void submitText(outgoing.text, true).then(ok => outgoing.settle(ok), () => outgoing.settle(false));
+  });
   const stop = async () => {
     if (actionBusy.current || latest.current?.paused || last?.status !== "running") return;
     if (queueRef.current.length > 0 && !queuePausedRef.current) {
@@ -789,7 +823,7 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, onOpenWeb, onDe
       {!session && !readError && <Empty icon={LoaderCircle} title={mobileText("正在读取会话…")} />}
       {session && !session.turns?.length && !showPending && !queue.length && <Empty icon={Terminal} title={mobileText("发送第一条消息")}>{mobileText("Claude Code 会在所选项目中处理你的请求。")}</Empty>}
       <TranscriptContext.Provider value={transcriptContext}>{session?.turns?.map((turn) => <React.Fragment key={turn.id}>
-        <article className="message user" aria-label={mobileText("你的消息")}><MessageBody text={turn.prompt} /></article>
+        <article className="message user" aria-label={mobileText("你的消息")}><UserMessageBody text={turn.prompt} /></article>
         <article className="message" aria-label={mobileText("回复")}>
           <ToolActivity tools={turn.tools} />
           {turn.text && <MessageBody text={turn.text} />}
@@ -807,7 +841,7 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, onOpenWeb, onDe
         <div className="queued-meta">
           <span>{uncertain ? (confirming ? mobileText("确认送达中…") : mobileText("送达未确认")) : mobileText("发送中…")}</span>
         </div>
-        <MessageBody text={pendingMessage.text} />
+        <UserMessageBody text={pendingMessage.text} pending />
       </article>}
       {queue.map((item, index) => <article key={item.request_id} className="message user queued" aria-label={mobileText("排队待发消息")}>
         <div className="queued-meta">
@@ -817,7 +851,7 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, onOpenWeb, onDe
             <button type="button" className="queued-cancel" aria-label={mobileText("取消排队消息")} title={mobileText("取消发送")} onClick={() => removeQueued(item.request_id)}><X size={14} /></button>
           </div>
         </div>
-        <MessageBody text={item.text} />
+        <UserMessageBody text={item.text} pending />
       </article>)}</TranscriptContext.Provider>
     </section>
     <form className="compose" onSubmit={send}>

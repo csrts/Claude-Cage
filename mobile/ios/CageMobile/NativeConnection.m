@@ -12,7 +12,7 @@ static const BOOL simulatorIdentity = NO;
 #endif
 
 static void setError(NSError **error, NSString *text) {
-    if (error) *error = [NSError errorWithDomain:@"CageMobile" code:1 userInfo:@{NSLocalizedDescriptionKey:text}];
+    if (error) *error = [NSError errorWithDomain:@"CageMobile" code:1 userInfo:@{NSLocalizedDescriptionKey:[NSBundle.mainBundle localizedStringForKey:text value:text table:nil]}];
 }
 
 @interface CMDeviceKey : NSObject <CagemobileDeviceSigner>

@@ -78,3 +78,28 @@ func TestArchivedSessionQuery(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionUploadRoute(t *testing.T) {
+	u := &url.URL{Path: "/api/mobile/cli/sessions/12345678-1234-4321-aaaa-123456789abc/upload"}
+	if !allowed("POST", u) || allowed("GET", u) || allowed("PUT", u) {
+		t.Fatal("upload method boundary")
+	}
+	u.RawQuery = "after=1"
+	if allowed("POST", u) {
+		t.Fatal("upload query accepted")
+	}
+	for _, p := range []string{
+		"/api/mobile/cli/sessions/not-a-session/upload",
+		"/api/mobile/cli/sessions/12345678-1234-4321-aaaa-123456789abc/upload/x",
+		"/api/mobile/cli/sessions/12345678-1234-4321-aaaa-123456789abc/uploads",
+	} {
+		if allowed("POST", &url.URL{Path: p}) {
+			t.Fatal("unexpected upload path", p)
+		}
+	}
+	// A full upload chunk (48 KiB raw, base64 encoded) must fit the link's body limit.
+	envelope := `{"op":"chunk","upload_id":"12345678-1234-4321-aaaa-123456789abc","offset":50331648,"data":""}`
+	if len(envelope)+(48<<10)*4/3 > maxRequest {
+		t.Fatal("upload chunk exceeds the request limit")
+	}
+}

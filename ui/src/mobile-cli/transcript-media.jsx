@@ -23,9 +23,9 @@ export function webURL(reference) {
   }
 }
 
-export function ProjectMedia({ reference, label, sessionID }) {
+export function ProjectMedia({ reference, label, sessionID, autoLoad = false }) {
   const kind = projectMediaKind(reference);
-  const [attempt, setAttempt] = useState(0);
+  const [attempt, setAttempt] = useState(autoLoad ? 1 : 0);
   const [media, setMedia] = useState(null);
   const [error, setError] = useState("");
   const [progress, setProgress] = useState(0);

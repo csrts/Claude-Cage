@@ -8,7 +8,7 @@ import { cleanDisplayURL } from "../browser-omnibox.mjs";
 function formatTime(timestamp) {
   if (!timestamp) return "";
   try {
-    return new Intl.DateTimeFormat(mobileLocale === "ru" ? mobileLocale : undefined, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(timestamp));
+    return new Intl.DateTimeFormat(mobileLocale === "zh-CN" ? undefined : mobileLocale, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(timestamp));
   } catch {
     return "";
   }

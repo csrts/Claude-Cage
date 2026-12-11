@@ -10,7 +10,8 @@ export const desktopSessionRequest = (path, options = {}) => api("/cli" + path, 
 export const sessionsChanged = () => window.dispatchEvent(new Event("cage-cli-sessions-changed"));
 const archiveDateCache = new Map();
 function formatArchiveDate(date) {
-  const lang = activeInterfaceLanguage();
+  // The phone UI sets only the document language; desktop keeps both in sync.
+  const lang = (typeof document !== "undefined" && document.documentElement.lang) || activeInterfaceLanguage();
   let formatter = archiveDateCache.get(lang);
   if (!formatter) {
     formatter = new Intl.DateTimeFormat(lang, {year:"numeric",month:"long",day:"numeric",hour:"2-digit",minute:"2-digit",hour12:false});

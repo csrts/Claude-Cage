@@ -22,15 +22,17 @@ enum SimulatorWorkspacePreview {
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             decisionHandler(action.request.url?.scheme == "cage-preview" ? .allow : .cancel)
         }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {ShareInbox.shared.pageLoaded(webView)}
     }
     static func makeWebView(model: ConnectionModel, id: String) -> (web: WKWebView, delegate: Preview) {
         let delegate = Preview()
         let origin = URL(string: "cage-preview://app/")!
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
-        config.applicationNameForUserAgent = "CageMobile/1"
+        config.applicationNameForUserAgent = CageLocale.userAgentApplicationName
         config.setURLSchemeHandler(delegate, forURLScheme: "cage-preview")
         config.userContentController.add(DeviceWebBridge(model: model, id: id, origin: origin), name: "cageDevices")
+        config.userContentController.addScriptMessageHandler(ShareBridge(model: model, id: id, origin: origin), contentWorld: .page, name: "cageShare")
         config.userContentController.addUserScript(WKUserScript(source: fixture, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let view = WKWebView(frame: .zero, configuration: config)
         view.scrollView.contentInsetAdjustmentBehavior = .never
@@ -55,12 +57,43 @@ enum SimulatorWorkspacePreview {
         snapshot("preview-website", projects[1].path, "调整首页排版", [{id: "turn-website", prompt: "看看首页标题的间距。",
           text: "这是第二个项目的示例会话。", status: "completed"}])
       ];
+      // Uploads land in memory as binary strings, keyed like the host's ".cage/inbox/<8 hex>-<name>".
+      const uploads = new Map(), inbox = new Map();
+      const json = (value, status = 200) => new Response(JSON.stringify(value), {status, headers: {"Content-Type": "application/json"}});
+      const fail = (text, status) => new Response(text, {status, headers: {"Content-Type": "text/plain"}});
+      const mimes = {png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp"};
+      const upload = body => {
+        if (body.op === "cancel") {uploads.delete(body.upload_id); return json({ok: true});}
+        if (body.op === "start") {
+          const id = uuid(), name = (String(body.name).split("/").pop().trim() || "file").replace(/\s+/g, "_");
+          uploads.set(id, {name, size: body.size, bytes: ""});
+          return json({upload_id: id, chunk_size: 49152});
+        }
+        const item = uploads.get(body.upload_id);
+        if (!item) return fail("上传会话不存在或已结束，请重试", 410);
+        if (body.op === "chunk") {
+          if (body.offset !== item.bytes.length) return fail("文件分片顺序不匹配，请重试", 409);
+          item.bytes += atob(body.data);
+          return json({upload_id: body.upload_id, received: item.bytes.length});
+        }
+        uploads.delete(body.upload_id);
+        if (item.bytes.length !== item.size) return fail("文件未完整收到，请重试", 400);
+        const path = ".cage/inbox/" + crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8, "0") + "-" + item.name;
+        inbox.set(path, item.bytes);
+        return json({path, name: item.name, size: item.size});
+      };
+      const media = body => {
+        const bytes = inbox.get(body.reference), mime = mimes[String(body.reference).split(".").pop().toLowerCase()];
+        if (bytes === undefined || !mime) return fail("未找到媒体文件", 404);
+        const offset = body.offset || 0;
+        return json({size: bytes.length, version: body.reference, mime, data: btoa(bytes.slice(offset, offset + 196608))});
+      };
       window.fetch = async (input, options = {}) => {
         const url = new URL(typeof input === "string" ? input : input.url, location.href);
         const path = url.pathname.replace("/api/mobile/cli", "");
         const body = options.body ? JSON.parse(options.body) : null;
         let value;
-        if (path === "/projects") value = {host: window.__cageDevices?.devices.find(d => d.id === window.__cageDevices.current)?.name || "模拟器预览", ready: true, projects};
+        if (path === "/projects") value = {host: window.__cageDevices?.devices.find(d => d.id === window.__cageDevices.current)?.name || "模拟器预览", ready: true, uploads: true, projects};
         else if (path === "/sessions" && !body) value = {sessions};
         else if (path === "/sessions") {
           value = snapshot(uuid(), body.workspace, "新会话"); sessions.unshift(value);
@@ -68,6 +101,10 @@ enum SimulatorWorkspacePreview {
           const [, , id, action] = path.split("/");
           value = sessions.find(s => s.id === id);
           if (!value) return new Response("示例会话不存在", {status: 404, headers: {"Content-Type": "text/plain"}});
+          // The account inspector expects its own view, not the session; the preview has no accounts to switch.
+          if (action === "upload") return upload(body);
+          if (action === "media") return media(body);
+          if (action === "account") return new Response(JSON.stringify({supported: false, candidates: [], session: value}), {headers: {"Content-Type": "application/json"}});
           if (action === "metadata") {
             if (body.title !== undefined) value.title = value.custom_title = body.title;
             if (body.pinned !== undefined) value.pinned = body.pinned;
@@ -76,7 +113,7 @@ enum SimulatorWorkspacePreview {
             sessions.splice(sessions.indexOf(value), 1);
             return new Response(JSON.stringify({ok: true}), {headers: {"Content-Type": "application/json"}});
           } else if (action === "messages") {
-            if (!value.custom_title) value.title = body.text.slice(0, 30);
+            if (!value.custom_title && !value.turns.length) value.title = body.text.slice(0, 30);
             value.turns.push({id: body.request_id, prompt: body.text, status: "completed",
               text: "已收到示例消息。这是模拟器界面预览，没有连接电脑，也没有调用模型。"});
           } else if (action === "approval") {
