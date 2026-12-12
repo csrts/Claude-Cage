@@ -266,7 +266,7 @@ func (a *localAccount) setKey(key []byte) {
 	a.key = key
 	a.trustedSession = false
 	a.vaultLease = randomToken()
-	a.epoch, a.cancel = context.WithCancel(context.Background())
+	a.epoch, a.cancel = context.WithCancel(context.WithValue(context.Background(), accountEpochStartedKey{}, time.Now()))
 }
 
 func (a *localAccount) lock() {

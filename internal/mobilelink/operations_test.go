@@ -131,3 +131,25 @@ func TestSessionChangesAndUsageRoutes(t *testing.T) {
 		}
 	}
 }
+
+func TestPairedPushOperationScope(t *testing.T) {
+	const push = "/api/mobile/cli/push"
+	for _, tc := range []struct {
+		method, path string
+		allowed      bool
+	}{
+		{"GET", push, true}, {"POST", push, true}, {"POST", push + "/activity", true},
+		{"GET", push + "/activity", false}, {"HEAD", push, false}, {"DELETE", push, false},
+		{"POST", push + "/send", false}, {"POST", push + "/approval", false},
+		{"POST", push + "?phone_id=other", false}, {"GET", push + "?", false},
+		{"POST", push + "/activity?workspace=other", false}, {"POST", push + "/%61ctivity", false},
+	} {
+		u, err := url.Parse(tc.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := allowed(tc.method, u); got != tc.allowed {
+			t.Errorf("allowed(%s, %s) = %v, want %v", tc.method, tc.path, got, tc.allowed)
+		}
+	}
+}

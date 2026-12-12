@@ -322,6 +322,39 @@ func (m *mobileCLIStore) record(profile, id string) (*mobileRecord, error) {
 		}
 		return run.record, nil
 	}
+	record, err := readMobileRecord(profile, id)
+	if err != nil {
+		return nil, err
+	}
+	path := mobileRecordPath(profile, id)
+	// Older "delete" actions only hid the row and kept the CLI transcript.
+	if record.Deleted && !record.Purged {
+		record.Deleted, record.Archived = false, true
+		if err := writePrivate(path, record); err != nil {
+			return nil, err
+		}
+	}
+	record.Generation = m.epochLocked()
+	// Records written before states existed are dated by their last change.
+	record.refreshState(record.UpdatedAt, record.UpdatedAt)
+	if n := len(record.Turns); n > 0 && !record.Terminal {
+		turn := &record.Turns[n-1]
+		if turn.Status == "running" || turn.Status == "stopping" {
+			turn.Status, turn.Error = "interrupted", "主机服务重新启动。请检查本轮结果后再发送消息。"
+			record.changed()
+			if err := writePrivate(path, record); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return record, nil
+}
+
+// readMobileRecord loads durable state without applying recovery or mutations.
+func readMobileRecord(profile, id string) (*mobileRecord, error) {
+	if !mobileID(id) {
+		return nil, os.ErrNotExist
+	}
 	path := mobileRecordPath(profile, id)
 	if err := host.CheckPrivateFile(path); err != nil {
 		return nil, err
@@ -341,28 +374,9 @@ func (m *mobileCLIStore) record(profile, id string) (*mobileRecord, error) {
 	if json.Unmarshal(b, &record) != nil || record.ID != id || !validCLIUUID(record.CLIID) || record.Workspace == "" || record.Turns == nil {
 		return nil, errors.New("CLI 会话记录无效，请从备份恢复")
 	}
-	// Older "delete" actions only hid the row and kept the CLI transcript.
-	if record.Deleted && !record.Purged {
-		record.Deleted, record.Archived = false, true
-		if err := writePrivate(path, &record); err != nil {
-			return nil, err
-		}
-	}
-	record.Generation = m.epochLocked()
-	// Records written before states existed are dated by their last change.
-	record.refreshState(record.UpdatedAt, record.UpdatedAt)
-	if n := len(record.Turns); n > 0 && !record.Terminal {
-		turn := &record.Turns[n-1]
-		if turn.Status == "running" || turn.Status == "stopping" {
-			turn.Status, turn.Error = "interrupted", "主机服务重新启动。请检查本轮结果后再发送消息。"
-			record.changed()
-			if err := writePrivate(path, &record); err != nil {
-				return nil, err
-			}
-		}
-	}
 	return &record, nil
 }
+
 func (m *mobileCLIStore) summaries(profile string, granted map[string]bool, archived bool) ([]mobileSummary, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

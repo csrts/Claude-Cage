@@ -135,6 +135,9 @@ func (s *Server) setSessionArchived(id string, archived bool, requestContext con
 	if requestContext != nil {
 		s.account.mu.Unlock()
 	}
+	if archived {
+		s.revokePushActivities(func(target pushTarget) bool { return target.id == id })
+	}
 	if terminal := s.terminals.get(terminalID); archived && terminal != nil {
 		if terminal.summary()["cli_session_id"] == id {
 			s.terminals.remove(terminalID)

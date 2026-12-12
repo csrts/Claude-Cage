@@ -68,6 +68,7 @@ type Server struct {
 	clipboardGuestSession                            string
 	agentAwake                                       agentAwakeController
 	phones                                           mobilePairing
+	push                                             mobilePushService
 	instanceID                                       string
 	clientOnly                                       bool
 	desktopEntry                                     bool
@@ -340,6 +341,7 @@ func serve(configPath string, clientOnly bool, fullConfigPath string) (returned 
 			s.phones.status = "无法恢复手机配对，请移除旧记录后重试"
 		}
 		defer s.stopPhone()
+		defer s.startMobilePush()()
 	}
 	s.identity, err = currentController()
 	if err != nil {
@@ -685,6 +687,13 @@ func (s *Server) handler() http.Handler {
 		if r.URL.Path == "/api/host-cli" {
 			if s.desktopEntry || s.clientOnly || !equalSecret(r.Header.Get(hostCLIHeader), hostCLIProof(s.token)) {
 				http.Error(w, "Local CLI authentication required", http.StatusForbidden)
+				return
+			}
+		} else if r.URL.Path == mobilePushPath || r.URL.Path == pushActivityPath {
+			// These routes are host-only paired operations, not desktop web routes
+			// or routes that a selected SSH workload can acquire via forwarding.
+			if s.desktopEntry || s.clientOnly || r.URL.RawPath != "" || r.URL.RawQuery != "" || r.URL.ForceQuery || s.pairedPhoneRoom(r) == nil {
+				http.NotFound(w, r)
 				return
 			}
 		} else if strings.HasPrefix(r.URL.Path, "/api/mobile/") {
