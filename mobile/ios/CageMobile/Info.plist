@@ -48,6 +48,8 @@
 			</dict>
 		</dict>
 	</dict>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>扫描电脑上的 Cage 配对二维码。</string>
 	<key>NSFaceIDUsageDescription</key>

@@ -46,7 +46,7 @@ function route() {
   const id = value?.displayID || value?.browser;
   const displayID = typeof id === "string" && /^[a-f0-9-]{36}$/.test(id) ? id : "";
   const tool = ["settings", "archived"].includes(value?.tool) ? value.tool : displayID && ["browser", "claude", "desktop"].includes(value.tool) ? value.tool : displayID ? "browser" : "code";
-  return {tool, displayID, project: typeof value?.project === "string" ? value.project : "", session: typeof value?.session === "string" ? value.session : ""};
+  return {tool, displayID, project: typeof value?.project === "string" ? value.project : "", session: typeof value?.session === "string" ? value.session : "", review: value?.review === true};
 }
 function saveRoute(next, push) {
   history[push ? "pushState" : "replaceState"]({ ...history.state, cageCLI: next }, "");
@@ -74,6 +74,9 @@ function Empty({ icon: Icon, title, children }) {
 
 function App() {
   const [current, setCurrent] = useState(route);
+  const [openRequest, setOpenRequest] = useState(null);
+  const [reviewMissing, setReviewMissing] = useState(false);
+  const inReview = current.review || openRequest?.review === true || reviewMissing;
   const [addressSlot, setAddressSlot] = useState(null);
   const [headerSlot, setHeaderSlot] = useState(null);
   const [wideWorkspace, setWideWorkspace] = useState(matchesTabletWorkspace);
@@ -189,8 +192,9 @@ function App() {
     void load();
     return () => { clearTimeout(timer); controller.abort(); };
   }, [refresh, visible, restricted, current.session, current.tool, sidebarVisible]);
-  const open = (project, session = "", push = false) => {
-    const next = {tool: "code", displayID: "", project, session};
+  const open = (project, session = "", push = false, review = false) => {
+    if (!review && route().review) deviceCommand("endReview");
+    const next = {tool: "code", displayID: "", project, session, review};
     pageGeneration.current++;
     saveRoute(next, push); setCurrent(next); setError("");
   };
@@ -220,7 +224,8 @@ function App() {
     .sort(sortSessions) || [];
   const missingSession = useCallback(() => {
     const selected = route();
-    drafts.current.delete(selected.session);
+    if (selected.review) setReviewMissing(true);
+    else drafts.current.delete(selected.session);
     const next = {...selected, session:""};
     saveRoute(next, false); setCurrent(next);
     if (matchesTabletWorkspace()) setSidebarOpen(true);
@@ -278,6 +283,7 @@ function App() {
   const [shareOutgoing, sendShare] = useShareOutbox();
   const shareInbox = useShareInbox({
     catalog,
+    suspended: inReview,
     openSession: useCallback(target => {
       if (route().displayID) browserControls.current?.close();
       open(target.workspace, target.id, true); setDrawer(false);
@@ -326,23 +332,42 @@ function App() {
       else setDrawer(true);
     }
   };
-  // Native deep links and widgets ask for a session by id: window CustomEvent "cage-open-session" {detail:{session}}.
+  // Native deep links and widgets ask for a session by id. Push review opens
+  // the same transcript and approval prompt, but never auto-connects a terminal
+  // or dispatches pending drafts/shares just because an alert was tapped.
   // window.__cageOpenSession covers a request made before this page listened; it is cleared once taken.
-  const [openRequest, setOpenRequest] = useState("");
   useEffect(() => {
-    const ask = detail => { const id = detail?.session; delete window.__cageOpenSession; if (typeof id === "string" && id) setOpenRequest(id); };
-    if (window.__cageOpenSession) ask(window.__cageOpenSession);
-    const listener = event => ask(event.detail);
+    const ask = (detail, review = false) => {
+      const id = detail?.session;
+      if (typeof id !== "string" || !id) return false;
+      setReviewMissing(false);
+      setOpenRequest({id, review});
+      return true;
+    };
+    if (window.__cageOpenSession) {
+      ask(window.__cageOpenSession);
+      delete window.__cageOpenSession;
+    }
+    const listener = event => {delete window.__cageOpenSession; ask(event.detail);};
+    const review = detail => ask(detail, true);
+    window.__cageOpenReview = review;
     window.addEventListener("cage-open-session", listener);
-    return () => window.removeEventListener("cage-open-session", listener);
+    return () => {
+      if (window.__cageOpenReview === review) delete window.__cageOpenReview;
+      window.removeEventListener("cage-open-session", listener);
+    };
   }, []);
   useEffect(() => {
     if (!openRequest || !catalog) return;
-    const target = catalog.sessions.find(s => s.id === openRequest);
-    setOpenRequest("");
-    if (!target) { setError(mobileText("这个会话已不在电脑上。")); return; }
-    if (route().displayID) browserControls.current?.close();
-    if (route().session !== target.id || route().tool !== "code") open(target.workspace, target.id, true);
+    const target = catalog.sessions.find(s => s.id === openRequest.id && !s.archived && !s.deleted);
+    setOpenRequest(null);
+    if (!target) {
+      if (openRequest.review) {setReviewMissing(true); setDrawer(false);}
+      else setError(mobileText("这个会话已不在电脑上。"));
+      return;
+    }
+    if (route().displayID && !openRequest.review) browserControls.current?.close();
+    if (route().session !== target.id || route().tool !== "code" || route().review !== openRequest.review) open(target.workspace, target.id, true, openRequest.review);
     setDrawer(false);
   }, [openRequest, catalog]);
   useEffect(() => {
@@ -390,8 +415,14 @@ function App() {
             <div className="top-actions"><div className="connection-host"><Monitor size={16} /><span>{catalog?.host || mobileText("连接电脑")}</span></div></div>
           )}
         </header>
-        {gate ? <Notice onRetry={refreshAll}>{gate}</Notice> : !catalog
+        {reviewMissing ? <section className="page-scroll">
+          <Notice>{mobileText("这个会话已不在电脑上。")}</Notice>
+          <button className="action secondary" type="button" onClick={() => {
+            deviceCommand("endReview"); setReviewMissing(false); open(current.project); setDrawer(phoneWorkspace && !wideWorkspace);
+          }}>{mobileText("返回会话列表")}</button>
+        </section> : gate ? <Notice onRetry={refreshAll}>{gate}</Notice> : !catalog
           ? <section className="page-scroll">{error ? <Notice onRetry={refreshAll}>{error}</Notice> : <Empty icon={LoaderCircle} title={mobileText("正在读取项目…")} />}</section>
+          : openRequest?.review ? <Empty icon={LoaderCircle} title={mobileText("正在读取项目…")} />
           : current.tool === "settings" || current.tool === "archived"
             ? <section className="page-scroll mobile-session-settings" aria-label={mobileText("会话设置")}>
               <button className="action" onClick={leaveSettings}><ArrowLeft size={17} />{current.tool === "archived" ? mobileText("返回设置") : mobileText("返回会话")}</button>
@@ -404,7 +435,8 @@ function App() {
               start={openBrowserRequest.current?.id === current.displayID} initialURL={openBrowserRequest.current?.url || ""} visible={visible}
               onBack={leaveDisplay} onReopen={() => selectTool(current.tool, false, openBrowserRequest.current?.url)} />
           : session
-            ? <Chat key={session} id={session} drafts={drafts.current} ready={catalog.ready} visible={visible} refresh={refresh}
+            ? <Chat key={session + (current.review ? ":review" : "")} id={session} drafts={drafts.current} ready={catalog.ready} visible={visible} refresh={refresh}
+              review={current.review} onLeaveReview={() => {open(current.project); setDrawer(phoneWorkspace && !wideWorkspace);}}
               headerSlot={phoneWorkspace ? headerSlot : null} wide={wideWorkspace} features={features}
               projectName={workspace => (projects.find(p => (p.folders || [p.path]).includes(workspace)) || project)?.name || ""}
               outgoing={shareOutgoing?.session === session ? shareOutgoing : null}
@@ -421,7 +453,7 @@ function App() {
   </main>;
 }
 
-function Chat({ id, drafts, ready, visible, refresh, headerSlot, wide, features, projectName, outgoing, onOpenWeb, onDenied, onMissing, onSnapshot, onBack }) {
+function Chat({ id, drafts, ready, visible, refresh, review, onLeaveReview, headerSlot, wide, features, projectName, outgoing, onOpenWeb, onDenied, onMissing, onSnapshot, onBack }) {
   const tr = useTranslation();
   const [session, setSession] = useState(null);
   const [readError, setReadError] = useState("");
@@ -482,7 +514,7 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, wide, features,
     const current = latest.current;
     if (current && snapshot.generation !== current.generation && expectedGeneration !== current.generation) return;
     const stale = Boolean(current && snapshot.generation === current.generation && snapshot.revision < current.revision);
-    const acked = Boolean(submission.current && (snapshot.acknowledged_request_id === submission.current.request_id || snapshot.turns?.some((turn) => turn.id === submission.current.request_id)));
+    const acked = !review && Boolean(submission.current && (snapshot.acknowledged_request_id === submission.current.request_id || snapshot.turns?.some((turn) => turn.id === submission.current.request_id)));
     if (acked) {
       submission.current = null;
       conflictIdRef.current = null;
@@ -492,7 +524,7 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, wide, features,
     let nextPaused = queuePausedRef.current;
     let nextWaitingTurnId = waitingTurnIdRef.current;
     let queueStateChanged = false;
-    if (!stale) {
+    if (!stale && !review) {
       const reconciled = reconcileQueueWithSnapshot({
         prevTurn: current?.turns?.at(-1) || null,
         snapshot,
@@ -521,7 +553,7 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, wide, features,
     const pending = snapshot.turns?.at(-1)?.approval?.id;
     if (checkApproval.current && pending !== checkApproval.current.id) checkApproval.current = null;
     setApprovalFeedback((old) => old?.id === pending ? old : null);
-  }, [id, persistDraftState, onSnapshot]);
+  }, [id, persistDraftState, onSnapshot, review]);
   const fetchSession = useCallback(async (signal, incremental) => {
     const checking = checkApproval.current;
     const generation = latest.current?.generation;
@@ -553,7 +585,7 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, wide, features,
     }
   }, [id, accept, onDenied, onMissing]);
   useEffect(() => {
-    if (!visible || (uncertain && !session?.paused)) return;
+    if (!visible || (!review && uncertain && !session?.paused)) return;
     readFailures.current = 0;
     const controller = new AbortController();
     let timer, incremental = false;
@@ -564,9 +596,9 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, wide, features,
     };
     void poll();
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [fetchSession, visible, refresh, reload, uncertain, session?.paused]);
+  }, [fetchSession, visible, refresh, reload, uncertain, session?.paused, review]);
   useEffect(() => {
-    if (!uncertain || !visible || !ready || session?.paused) return;
+    if (review || !uncertain || !visible || !ready || session?.paused) return;
     const controller = new AbortController();
     setConfirming(true); setActionError(""); setReadError(""); setReadProgress("");
     const recovering = recoverPendingMessage({
@@ -591,8 +623,8 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, wide, features,
       if (accessDenied(error)) onDenied(error); else if ([404,410].includes(error.status)) onMissing(); else setActionError(sessionFailureMessage(error));
     }).finally(() => { if (!controller.signal.aborted) { setConfirming(false); setSendProgress(""); } });
     return () => { controller.abort(); setConfirming(false); setSendProgress(""); };
-  }, [id, uncertain, visible, ready, session?.paused, accept, onDenied, onMissing, refresh, reload]);
-  const needsConnection = ready && visible && session?.terminal_available && !session.paused && session.can_send === false;
+  }, [id, uncertain, visible, ready, session?.paused, accept, onDenied, onMissing, refresh, reload, review]);
+  const needsConnection = !review && ready && visible && session?.terminal_available && !session.paused && session.can_send === false;
   useEffect(() => {
     if (!needsConnection) { setConnectionError(""); setConnectionProgress(""); return; }
     setConnectionError("");
@@ -740,7 +772,7 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, wide, features,
     }
   }, [persistDraftState, readError, connectionError, uncertain, confirming, retry]);
   useEffect(() => {
-    if (!canDrainQueue({
+    if (review || !canDrainQueue({
       visible,
       ready,
       session,
@@ -761,7 +793,7 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, wide, features,
     waitingTurnIdRef.current = rest.length > 0 ? head.request_id : null;
     persistDraftState(draftRef.current, submission.current, rest, queuePausedRef.current, waitingTurnIdRef.current);
     void dispatchMessage(head);
-  }, [visible, ready, session, running, busy, confirming, uncertain, readProgress, readError, waitingSync, queue, queuePaused, dispatchMessage, persistDraftState]);
+  }, [visible, ready, session, running, busy, confirming, uncertain, readProgress, readError, waitingSync, queue, queuePaused, dispatchMessage, persistDraftState, review]);
   const send = async (event) => {
     event?.preventDefault();
     const text = draft.trim();
@@ -808,7 +840,7 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, wide, features,
   // A message shared from another app, sent once the session can take it.
   const takenOutgoing = useRef("");
   useEffect(() => {
-    if (!outgoing || takenOutgoing.current === outgoing.key || !ready || !session) return;
+    if (review || !outgoing || takenOutgoing.current === outgoing.key || !ready || !session) return;
     if (session.single_turn || session.paused) { takenOutgoing.current = outgoing.key; outgoing.settle(false); return; }
     if (session.can_send === false) return;
     takenOutgoing.current = outgoing.key;
@@ -899,13 +931,13 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, wide, features,
           {["failed", "interrupted", "stopped"].includes(turn.status) && <p className="note">{labels[turn.status]}</p>}
         </article>
       </React.Fragment>)}
-      {showPending && <article className="message user queued" aria-label={mobileText("正在发送的消息")}>
+      {!review && showPending && <article className="message user queued" aria-label={mobileText("正在发送的消息")}>
         <div className="queued-meta">
           <span>{uncertain ? (confirming ? mobileText("确认送达中…") : mobileText("送达未确认")) : mobileText("发送中…")}</span>
         </div>
         <UserMessageBody text={pendingMessage.text} pending />
       </article>}
-      {queue.map((item, index) => <article key={item.request_id} className="message user queued" aria-label={mobileText("排队待发消息")}>
+      {!review && queue.map((item, index) => <article key={item.request_id} className="message user queued" aria-label={mobileText("排队待发消息")}>
         <div className="queued-meta">
           <span>{queuePaused ? mobileText("已暂停排队 · 第 {0} 条", index + 1) : mobileText("排队中 · 第 {0} 条", index + 1)}</span>
           <div className="queued-actions">
@@ -916,7 +948,9 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, wide, features,
         <UserMessageBody text={item.text} pending />
       </article>)}</TranscriptContext.Provider>
     </section>
-    <form className="compose" onSubmit={send}>
+    {review ? <div className="compose">
+      <button className="action secondary" type="button" onClick={onLeaveReview}>{mobileText("返回会话列表")}</button>
+    </div> : <form className="compose" onSubmit={send}>
       {actionError && <Notice onRetry={uncertain ? () => retry(false) : undefined} label={mobileText("再次连接")}>{tr(actionError)}</Notice>}
       {session?.single_turn && <p className="note">{mobileText("当前凭据或路由只能验证本轮。请返回会话列表，新建会话后继续。")}</p>}
       {!ready && <p className="note">{mobileText("请在电脑上启动 Cage 环境。")}</p>}
@@ -935,7 +969,7 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, wide, features,
         {running && !session?.paused && <button type="button" className={draft.trim() ? "composer-action secondary" : "composer-action"} aria-label={last.status === "stopping" ? mobileText("正在停止") : mobileText("停止运行")} title={last.status === "stopping" ? mobileText("正在停止") : mobileText("停止运行")} disabled={busy || last.status !== "running"} onClick={stop}><Square size={17} /></button>}
         {(!running || draft.trim()) && <button type="submit" className="composer-action" aria-label={willQueue ? mobileText("加入待发队列") : mobileText("发送")} title={willQueue ? mobileText("加入待发队列") : mobileText("发送")} disabled={!ready || !session || session.single_turn || session.paused || session.can_send === false || !draft.trim()}><ArrowUp size={21} /></button>}
       </div>
-    </form>
+    </form>}
     {changesView && <ChangesPage changes={changes.data} error={changes.error} loading={changes.loading} focus={changesView.path} wide={wide}
       onBack={() => setChangesView(null)} onRetry={refreshChanges} />}
   </>;
