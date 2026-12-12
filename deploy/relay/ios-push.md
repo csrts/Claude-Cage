@@ -6,7 +6,7 @@
 
 - 在自己的 Apple 开发者团队下，用明确的 App ID 为 iOS 主应用启用 **Push Notifications**，选择带推送权限的签名。安装在手机上的主应用包标识必须与桌面配置里的值完全一致。仅有普通的未签名 IPA，无法验证真机推送。
 - 在同一团队准备有权向该 App ID 发通知的 APNs 签名密钥。将下载的 `.p8` 放到 Mac 上自己专用的目录，目录权限设为 `0700`、文件权限设为 `0600`。不要把它上传到中继、提交到仓库、发到聊天或复制到手机。
-- 开发签名的 `aps-environment=development` 对应 `sandbox`。分发签名的 `aps-environment=production` 对应 `production`。不要凭 IPA 文件名猜环境；以实际签名权限为准。换团队、包标识或环境后，从匹配的新签名版本重新登记设备。
+- 开发签名的 `aps-environment=development` 对应 `sandbox`，通常是 Xcode 选真机直接运行时的签名；分发签名的 `aps-environment=production` 对应 `production`，例如 TestFlight 的签名。自行签名时检查签完的 App 实际权限，不要凭 IPA 文件名或 Debug/Release 判断。换团队、包标识或环境后，从匹配的新签名版本重新登记设备。
 
 [Apple：配置 APNs token 签名](https://developer.apple.com/documentation/usernotifications/establishing-a-token-based-connection-to-apns) · [Apple：向 APNs 提交通知](https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns)
 
@@ -28,7 +28,7 @@
 
 1. 打开已配对的电脑，在 Cage 的通知设置里开启想接收的事件并允许 iOS 通知；系统通知权限关闭时可从 iOS 设置恢复。连接旧版本电脑或未配置发送端时，需要先更新或完成电脑配置。
 2. 用一个非敏感的测试会话分别检查等待确认、完成和失败通知。配置免打扰后，等待确认会静默投递，完成和失败不弹通知。iOS 的通知设置或专注模式仍可能改变展示方式。
-3. 点通知打开原会话。允许任何工具操作前必须进 Cage 阅读当前请求详情并明确确认。仅当通知能与当前请求精确对应时才有快捷拒绝；请求已处理、超时、权限变化或电脑离线时，请回到 Cage 查看当前状态，而不是反复尝试旧通知。
+3. 点通知，在 Cage 里打开原会话的审阅画面。锁屏只提供查看，不批准或拒绝工具请求，也不恢复排队消息。若请求已处理、超时、权限变化或电脑离线，以打开 Cage 后看到的最新状态为准。
 4. 在 Cage 前台打开进行中的会话以启动实时活动。此版不承诺从未打开的会话在后台自动开启灵动岛。锁屏展示只含通用状态，不显示项目名、会话内容或命令。
 5. 在 iOS 撤回通知权限后，检查系统不再展示新通知。若要停止电脑发送，请在手机连上电脑时关闭 Cage 中的通知，或直接在电脑撤销该手机配对。已经送达的系统通知不一定会自动消失。
 
