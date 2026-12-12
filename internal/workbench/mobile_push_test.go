@@ -279,6 +279,9 @@ func TestMobilePushQuietAndPayloadPrivacy(t *testing.T) {
 	}
 	d.target.terminal = false
 	assertPayload(makeMobilePushNotification(d, o, testPushToken, night), want)
+	aps["interruption-level"], aps["sound"] = "active", "default"
+	aps["alert"] = map[string]string{"title-loc-key": "CAGE_PUSH_WAITING_TITLE", "loc-key": "CAGE_PUSH_WAITING_BODY"}
+	assertPayload(makeMobilePushNotification(d, o, testPushToken, day), want)
 	d.kind = "liveactivity"
 	content := map[string]any{"state": "waiting", "since": night.Unix()}
 	activity := map[string]any{"event": "update", "timestamp": night.Unix(), "content-state": content, "stale-date": night.Add(45 * time.Second).Unix()}

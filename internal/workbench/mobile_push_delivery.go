@@ -407,7 +407,8 @@ func makeMobilePushNotification(d pushDelivery, o mobilePushOptions, token strin
 			aps["interruption-level"] = "passive"
 			out.Priority = 5
 		} else {
-			aps["interruption-level"], aps["sound"] = "time-sensitive", "default"
+			// Use ordinary delivery so iOS Focus and Notification Summary still apply.
+			aps["sound"] = "default"
 		}
 	case "done":
 		suffix = "DONE"
