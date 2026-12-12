@@ -9,6 +9,9 @@ NS_ASSUME_NONNULL_BEGIN
     pin:(NSString *)pin assets:(NSString *)assets error:(NSError **)error NS_SWIFT_NAME(connect(relay:room:token:pin:assets:));
 + (nullable instancetype)connectSavedRelay:(NSString *)relay lookup:(NSString *)lookup pin:(NSString *)pin
     assets:(NSString *)assets error:(NSError **)error NS_SWIFT_NAME(connectSaved(relay:lookup:pin:assets:));
+- (nullable NSData *)pushOperation:(NSString *)operation body:(nullable NSData *)body
+    error:(NSError **)error NS_SWIFT_NAME(push(_:body:));
+@property(nonatomic, readonly) BOOL savedPair;
 @property(nonatomic, readonly) NSURL *launchURL;
 - (void)suspend;
 - (BOOL)resume;

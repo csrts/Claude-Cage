@@ -145,7 +145,18 @@ static void setError(NSError **error, NSString *text) {
     model = NSProcessInfo.processInfo.environment[@"SIMULATOR_MODEL_IDENTIFIER"] ?: model;
 #endif
     [client reportDevice:@"ios" model:model ?: UIDevice.currentDevice.model];
-    return [self workspaceWithClient:client assets:assets error:error];
+    CMConnection *result = [self workspaceWithClient:client assets:assets error:error];
+    if (result) result->_savedPair = YES;
+    return result;
+}
+- (NSData *)pushOperation:(NSString *)operation body:(NSData *)body error:(NSError **)error {
+    if (!_savedPair) { setError(error, @"设备连接已失效，请重新连接。"); return nil; }
+    CagemobileClient *client;
+    @synchronized (self) { client = _client; }
+    NSError *failure = nil;
+    NSData *result = [client pushOperation:operation payload:body error:&failure];
+    if (!result || failure) { setError(error, @"设备连接已失效，请重新连接。"); return nil; }
+    return result;
 }
 - (void)suspend {
     CagemobileClient *client;

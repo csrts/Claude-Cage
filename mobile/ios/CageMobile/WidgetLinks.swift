@@ -9,11 +9,21 @@ import WebKit
 
 final class WidgetLinks {
     static let shared = WidgetLinks()
-    private struct Request {var device: String; var session: String?}
+    private struct Request {let device: String; let session: String?; let review: Bool; let id = UUID()}
     /// Waiting for the app to be attached / unlocked.
     private var request: Request?
     /// Device selected, waiting for its page to finish loading.
     private var awaitingPage: Request?
+    private(set) var isReviewing = false
+
+    func beginReview() {isReviewing = true}
+    func endReview() {
+        isReviewing = false
+        if request?.review == true {request = nil}
+        if awaitingPage?.review == true {awaitingPage = nil}
+    }
+
+    private var reviewAttempt: UUID?
 
     @discardableResult
     func open(_ url: URL) -> Bool {
@@ -25,10 +35,11 @@ final class WidgetLinks {
         return true
     }
 
-    func request(device: String, session: String?) {
+    func request(device: String, session: String?, review: Bool = false) {
         guard !device.isEmpty, device.count <= 512 else {return}
         let session = session.flatMap {Self.isValidSession($0) ? $0 : nil}
-        request = Request(device: device, session: session)
+        if review {beginReview()} else {endReview()}
+        request = Request(device: device, session: session, review: review)
         awaitingPage = nil
         process()
     }
@@ -39,19 +50,31 @@ final class WidgetLinks {
 
     /// Called again by ShareInbox.process() (foreground, unlock) until it can be handled.
     func process() {
-        guard let request, let model = ShareInbox.shared.model, !AppLock.shared.locked else {return}
+        guard let model = ShareInbox.shared.model, !AppLock.shared.locked else {return}
+        guard let request else {
+            if let pending = awaitingPage {
+                if let device = model.devices.first(where: {$0.id == pending.device}) {
+                    if !device.webView.isLoading, device.webView.url != nil {pageLoaded(device.id, device.webView)}
+                } else if pending.review && !model.connecting {
+                    endReview()
+                    Task { @MainActor in CagePushCenter.shared.fallback = true }
+                }
+            }
+            return
+        }
+        if request.review, model.connecting, !model.devices.contains(where: {$0.id == request.device}) {return}
         self.request = nil
         if let device = model.devices.first(where: {$0.id == request.device}) {
             model.selectDevice(device.id)
-            guard let session = request.session else {return}
-            if !device.webView.isLoading, device.webView.url != nil {
-                dispatch(session, to: device.webView)
-            } else {
-                awaitingPage = request
-            }
-        } else if model.trustedHostID == request.device {
+            guard request.session != nil else {return}
+            awaitingPage = request
+            if !device.webView.isLoading, device.webView.url != nil {pageLoaded(device.id, device.webView)}
+        } else if !request.review, model.trustedHostID == request.device {
             if request.session != nil {awaitingPage = request}
             if !model.connecting {model.connect()}
+        } else if let access = try? HostKeychain.readAll().first(where: {$0.host.relay + "|" + $0.host.pin == request.device}) {
+            if request.session != nil {awaitingPage = request}
+            if !model.connecting {model.connectSavedHost(access.host)}
         } else if Self.isPreviewDevice(request.device) {
             #if targetEnvironment(simulator)
             if request.session != nil {awaitingPage = request}
@@ -66,14 +89,39 @@ final class WidgetLinks {
     /// From ShareInbox.pageLoaded.
     func pageLoaded(_ deviceID: String, _ webView: WKWebView) {
         guard let pending = awaitingPage, pending.device == deviceID, let session = pending.session, !AppLock.shared.locked else {return}
-        awaitingPage = nil
-        dispatch(session, to: webView)
-    }
-
-    private func dispatch(_ session: String, to webView: WKWebView) {
         guard let data = try? JSONSerialization.data(withJSONObject: ["session": session]) else {return}
         let detail = String(decoding: data, as: UTF8.self)
-        webView.evaluateJavaScript("window.__cageOpenSession=\(detail);window.dispatchEvent(new CustomEvent('cage-open-session',{detail:\(detail)}))")
+        if pending.review {
+            dispatchReview(pending, detail: detail, to: webView, retries: 10)
+        } else {
+            awaitingPage = nil
+            webView.evaluateJavaScript("window.__cageOpenSession=\(detail);window.dispatchEvent(new CustomEvent('cage-open-session',{detail:\(detail)}))")
+        }
+    }
+
+    private func dispatchReview(_ pending: Request, detail: String, to webView: WKWebView, retries: Int) {
+        guard awaitingPage?.id == pending.id, reviewAttempt != pending.id, !AppLock.shared.locked,
+              UIApplication.shared.applicationState == .active,
+              let model = ShareInbox.shared.model, model.selectedDeviceID == pending.device,
+              model.devices.contains(where: {$0.id == pending.device && $0.webView === webView}) else {return}
+        reviewAttempt = pending.id
+        // No fallback to a normal session-open event. An older or broken page
+        // must never turn a notification tap into a normal (auto-send) session.
+        webView.evaluateJavaScript("typeof window.__cageOpenReview === 'function' && window.__cageOpenReview(\(detail)) === true") { [weak self, weak webView] value, _ in
+            guard let self else {return}
+            if self.reviewAttempt == pending.id {self.reviewAttempt = nil}
+            guard self.awaitingPage?.id == pending.id else {return}
+            if value as? Bool == true {self.awaitingPage = nil; return}
+            if AppLock.shared.locked || UIApplication.shared.applicationState != .active {return}
+            guard retries > 0, let webView else {
+                self.endReview()
+                Task { @MainActor in CagePushCenter.shared.fallback = true }
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                self.dispatchReview(pending, detail: detail, to: webView, retries: retries - 1)
+            }
+        }
     }
 
     private static func isPreviewDevice(_ id: String) -> Bool {

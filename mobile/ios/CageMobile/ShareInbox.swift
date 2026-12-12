@@ -55,6 +55,7 @@ final class ShareInbox {
     func process() {
         guard let model, !locked else {return}
         WidgetLinks.shared.process()
+        guard !WidgetLinks.shared.isReviewing else {return}
         let shares = pending()
         guard !shares.isEmpty else {return}
         let reachable = shares.first {share in
@@ -98,7 +99,7 @@ final class ShareInbox {
     }
 
     private func deliver(_ id: String, to webView: WKWebView) {
-        guard !locked, let value = object(id), let data = try? JSONSerialization.data(withJSONObject: value) else {return}
+        guard !locked, !WidgetLinks.shared.isReviewing, let value = object(id), let data = try? JSONSerialization.data(withJSONObject: value) else {return}
         let json = String(decoding: data, as: UTF8.self)
         webView.evaluateJavaScript("window.dispatchEvent(new CustomEvent('cage-share',{detail:\(json)}))")
     }
@@ -143,8 +144,10 @@ final class ShareInbox {
         guard !locked else {reply(nil, "locked"); return}
         switch body["op"] as? String {
         case "pending":
+            guard !WidgetLinks.shared.isReviewing else {reply(NSNull(), nil); return}
             reply(oldest(for: device.id).flatMap {object($0.id)} ?? NSNull(), nil)
         case "chunk":
+            guard !WidgetLinks.shared.isReviewing else {reply(nil, "review in progress"); return}
             guard let id = body["id"] as? String, let manifest = ShareStore.readManifest(id), manifest.device == device.id,
                   let index = (body["index"] as? NSNumber)?.intValue, manifest.files.indices.contains(index),
                   let offset = (body["offset"] as? NSNumber)?.int64Value, offset >= 0,

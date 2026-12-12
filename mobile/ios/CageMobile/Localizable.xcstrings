@@ -1,6 +1,572 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "CAGE_PUSH_DONE_BODY": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Cage to review the session."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 Cage 查看会话。"
+          }
+        }
+      }
+    },
+    "CAGE_PUSH_DONE_TITLE": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cage turn completed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cage 会话已完成一轮"
+          }
+        }
+      }
+    },
+    "CAGE_PUSH_ERROR_BODY": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Cage for details."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 Cage 查看详情。"
+          }
+        }
+      }
+    },
+    "CAGE_PUSH_ERROR_TITLE": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cage session error"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cage 会话遇到问题"
+          }
+        }
+      }
+    },
+    "CAGE_PUSH_WAITING_BODY": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Cage to review the full request."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 Cage 查看完整请求。"
+          }
+        }
+      }
+    },
+    "CAGE_PUSH_WAITING_QUIET_BODY": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Cage to review the full request."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 Cage 查看完整请求。"
+          }
+        }
+      }
+    },
+    "CAGE_PUSH_WAITING_QUIET_TITLE": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cage is waiting for approval"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cage 等你批准"
+          }
+        }
+      }
+    },
+    "CAGE_PUSH_WAITING_TITLE": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cage is waiting for approval"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cage 等你批准"
+          }
+        }
+      }
+    },
+    "一轮完成": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn completed"
+          }
+        }
+      }
+    },
+    "会话出错了。打开 Cage 查看详情。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The session encountered an error. Open Cage for details."
+          }
+        }
+      }
+    },
+    "会话正在运行。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The session is running."
+          }
+        }
+      }
+    },
+    "允许通知": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow Notifications"
+          }
+        }
+      }
+    },
+    "关闭后，配对电脑会在下次连接时停止发送通知。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After you turn off notifications, the paired computer stops sending them the next time it connects."
+          }
+        }
+      }
+    },
+    "出错": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Error"
+          }
+        }
+      }
+    },
+    "勿扰时段": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quiet Hours"
+          }
+        }
+      }
+    },
+    "勿扰时段内只发送「等你批准」的静音通知。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "During quiet hours, only silent approval reminders are sent."
+          }
+        }
+      }
+    },
+    "去系统设置打开": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open System Settings"
+          }
+        }
+      }
+    },
+    "在 Cage 中查看": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review in Cage"
+          }
+        }
+      }
+    },
+    "在 Cage 中查看完整审批请求": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review the full approval request in Cage"
+          }
+        }
+      }
+    },
+    "在电脑上配置推送": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set Up Push on the Computer"
+          }
+        }
+      }
+    },
+    "在配对电脑的 Cage 中配置推送，然后重新连接。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up push in Cage on the paired computer, then reconnect."
+          }
+        }
+      }
+    },
+    "在锁屏上只会显示会话状态。要批准操作，请打开 Cage 查看完整请求。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Lock Screen shows only session status. To approve an action, open Cage and review the full request."
+          }
+        }
+      }
+    },
+    "已连接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected"
+          }
+        }
+      }
+    },
+    "已配置 · 未注册": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configured · Not registered"
+          }
+        }
+      }
+    },
+    "开启通知": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable Notifications"
+          }
+        }
+      }
+    },
+    "开始": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start"
+          }
+        }
+      }
+    },
+    "打开 Cage 查看会话": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Cage to review the session"
+          }
+        }
+      }
+    },
+    "打开 Cage 查看会话状态。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Cage to review session status."
+          }
+        }
+      }
+    },
+    "打开 Cage 查看完整请求。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Cage to review the full request."
+          }
+        }
+      }
+    },
+    "接收待审批、完成和出错的提醒。锁屏只显示状态；批准始终在 Cage 中进行。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get notified about approval requests, completed turns, and errors. The Lock Screen shows only status; approvals happen in Cage."
+          }
+        }
+      }
+    },
+    "推送连接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push Connection"
+          }
+        }
+      }
+    },
+    "提醒我": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notify Me"
+          }
+        }
+      }
+    },
+    "未连接电脑": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No computer connected"
+          }
+        }
+      }
+    },
+    "未配置推送": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push not configured"
+          }
+        }
+      }
+    },
+    "查看会话": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review session"
+          }
+        }
+      }
+    },
+    "电脑已锁定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Computer is locked"
+          }
+        }
+      }
+    },
+    "电脑有进展，Cage 告诉你": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get updates from Cage"
+          }
+        }
+      }
+    },
+    "电脑版本不支持推送": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Computer does not support push"
+          }
+        }
+      }
+    },
+    "稍后再说": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Now"
+          }
+        }
+      }
+    },
+    "系统已关闭实时活动。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live Activities are turned off in System Settings."
+          }
+        }
+      }
+    },
+    "结束": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "End"
+          }
+        }
+      }
+    },
+    "请在 Cage 中连接配对电脑并查看当前请求。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect to the paired computer in Cage to review the current request."
+          }
+        }
+      }
+    },
+    "请更新电脑上的 Cage，再重新连接。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update Cage on the computer, then reconnect."
+          }
+        }
+      }
+    },
+    "请设置不同的开始和结束时间。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose different start and end times."
+          }
+        }
+      }
+    },
+    "这一轮完成了。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This turn completed."
+          }
+        }
+      }
+    },
+    "连接失败": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection failed"
+          }
+        }
+      }
+    },
+    "通知": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications"
+          }
+        }
+      }
+    },
+    "通知由配对电脑发送。命令、参数、路径和会话名称不会经过苹果的推送服务。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The paired computer sends notifications. Commands, arguments, paths, and session names are not sent through Apple Push Notification service."
+          }
+        }
+      }
+    },
+    "配对中继": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paired relay"
+          }
+        }
+      }
+    },
+    "配对电脑上的会话": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session on paired computer"
+          }
+        }
+      }
+    },
+    "锁屏实时活动和灵动岛": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lock Screen and Dynamic Island"
+          }
+        }
+      }
+    },
     "%@ 上的 Cage 版本较旧，不能接收图片和文件。请在电脑上更新 Cage；这次只会发送附言文字。": {
       "localizations": {
         "en": {

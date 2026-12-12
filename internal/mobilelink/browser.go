@@ -125,6 +125,12 @@ func (b *Browser) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "open the private local launch file", http.StatusUnauthorized)
 		return
 	}
+	// Push token registration is native-only, even inside the authenticated
+	// loopback browser. The paired transport has a separate route allowlist.
+	if r.URL.Path == "/api/mobile/cli/push" || r.URL.Path == "/api/mobile/cli/push/activity" {
+		http.NotFound(w, r)
+		return
+	}
 	if strings.HasPrefix(r.URL.Path, "/api/") {
 		b.api.ServeHTTP(w, r)
 		return

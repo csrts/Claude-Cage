@@ -36,7 +36,7 @@ function useShareSnapshot(catalog) {
 
 // Receives shares from the native app and sends each into its session:
 // open or create the session, upload the files, send one message.
-export function useShareInbox({ catalog, openSession, createSession, sendToSession }) {
+export function useShareInbox({ catalog, openSession, createSession, sendToSession, suspended = false }) {
   useShareSnapshot(catalog);
   const [toast, setToast] = useState(null);
   const [queued, setQueued] = useState([]);
@@ -61,9 +61,9 @@ export function useShareInbox({ catalog, openSession, createSession, sendToSessi
     const receive = event => enqueue(event.detail);
     window.addEventListener("cage-share", receive);
     // The app may deliver the share before this page listens.
-    if (bridge) void Promise.resolve(bridge({ op: "pending" })).then(enqueue, () => {});
+    if (bridge && !suspended) void Promise.resolve(bridge({ op: "pending" })).then(enqueue, () => {});
     return () => { window.removeEventListener("cage-share", receive); clearTimeout(hideTimer.current); };
-  }, [enqueue]);
+  }, [enqueue, suspended]);
   const process = useCallback(async share => {
     const bridge = shareBridge();
     const current = catalogRef.current;
@@ -98,12 +98,12 @@ export function useShareInbox({ catalog, openSession, createSession, sendToSessi
     }
   }, [openSession, createSession, sendToSession, show, enqueue]);
   useEffect(() => {
-    if (busy.current || !queued.length || !catalog?.ready) return;
+    if (suspended || busy.current || !queued.length || !catalog?.ready) return;
     const [share, ...rest] = queued;
     busy.current = true;
     setQueued(rest);
     void process(share).finally(() => { busy.current = false; setQueued(list => [...list]); });
-  }, [queued, catalog, process]);
+  }, [queued, catalog, process, suspended]);
   return { toast, dismiss: () => setToast(null) };
 }
 
