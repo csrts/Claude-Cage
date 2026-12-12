@@ -249,8 +249,9 @@ func (s *Server) runCLIChannel(parent context.Context, mode string, input any, o
 		}
 		lastCtxErr = ctx.Err()
 		cancel()
-		// A fresh or rebuilt guest lacks this helper version: install it once.
-		if attempt > 0 || err == nil || exit != cliChannelMissing {
+		// A fresh or rebuilt guest lacks this helper version: install it once
+		// for foreground operations, never for the read-only push observer.
+		if attempt > 0 || err == nil || exit != cliChannelMissing || mode == "push-state" {
 			break
 		}
 		if err = s.installCLIChannel(baseCtx); err != nil {
@@ -458,6 +459,9 @@ func (s *Server) discoverConversations(ctx context.Context, paths []string, reus
 			terminal.mu.Unlock()
 		}
 		m.catalog[record.ID] = record.summary()
+		if item.Active || item.Running {
+			s.pushTrackTerminal(record)
+		}
 		running[record.ID] = running[record.ID] || item.Running
 		desktop[record.ID] = desktop[record.ID] || item.Running && item.ClaudeDesktop
 		known[record.CLIID] = record
@@ -693,6 +697,7 @@ func (s *Server) readTerminalConversation(ctx context.Context, id string, observ
 			m.catalog[id] = record.summary()
 		}
 	}
+	s.pushTrackTerminal(record)
 	if observation != nil {
 		observation.current = current.LoginHint
 		observation.connection = current.Connection
@@ -861,6 +866,7 @@ func (s *Server) prepareTerminalConversation(workspace string, selection claudeS
 	if err := writePrivate(mobileRecordPath(s.profile, id), record); err != nil {
 		return "", nil, err
 	}
+	s.pushTrackTerminal(record)
 	script := terminalEnvironment(directory, terminalID) + "bash -lic " + shellescape.Quote(body)
 	return script, record, nil
 }

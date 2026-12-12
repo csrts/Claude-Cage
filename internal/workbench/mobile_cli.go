@@ -257,6 +257,7 @@ func (s *Server) admitMobileTurn(request context.Context, record *mobileRecord, 
 		m.active = make(map[string]*mobileRun)
 	}
 	m.active[record.ID] = run
+	s.pushTrackLegacy(record)
 	view := record.snapshot()
 	m.mu.Unlock()
 	s.account.mu.Unlock()

@@ -159,6 +159,7 @@ func (s *Server) guestClientShare(w http.ResponseWriter, r *http.Request) {
 		// Keep a revoked active selection until another project is selected.
 		// New tasks must fail, not silently start in the previous cloud folder.
 		s.mu.Unlock()
+		s.revokePushActivities(func(target pushTarget) bool { return target.workspace == path })
 		close(mount.done)
 	}()
 

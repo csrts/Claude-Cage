@@ -390,6 +390,16 @@ func TestLocalBrowserSessionAndHostHeaders(t *testing.T) {
 	if res := call("POST", "/api/account/unlock", origin, cookies[0], []byte("{}")); res.StatusCode != 404 {
 		t.Fatal("non-mobile route exposed to browser")
 	}
+	for _, tc := range []struct{ method, path string }{
+		{"GET", "/api/mobile/cli/push"},
+		{"POST", "/api/mobile/cli/push"},
+		{"POST", "/api/mobile/cli/push/activity"},
+	} {
+		before := f.upstream.Load()
+		if res := call(tc.method, tc.path, origin, cookies[0], nil); res.StatusCode != 404 || f.upstream.Load() != before {
+			t.Fatalf("browser reached native push route %s %s", tc.method, tc.path)
+		}
+	}
 }
 
 func TestSavedNativeClientUsesNewRoomsAndChecksHostIdentity(t *testing.T) {

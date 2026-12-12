@@ -39,6 +39,7 @@ type phoneRecord struct {
 	Admin    string                 `json:"Admin"`
 	Device   *mobilelink.DeviceInfo `json:"device,omitempty"`
 	PairedAt time.Time              `json:"paired_at,omitempty"`
+	Push     *phonePushRegistration `json:"push,omitempty"`
 }
 
 type phoneStore struct {
@@ -59,6 +60,7 @@ type phoneSlot struct {
 	roomProof string
 	roomCtx   context.Context
 	browser   phoneSurfaceState
+	push      phonePushRuntime
 }
 
 func (slot *phoneSlot) peer() string {
@@ -342,6 +344,7 @@ func (s *Server) stopPhone() {
 		p.pending = nil
 	}
 	for _, slot := range p.slots {
+		slot.push.invalidate()
 		slot.roomCtx = nil
 		slot.roomProof = ""
 		if slot.serving != nil {
@@ -483,6 +486,8 @@ func (s *Server) removePhone(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, slot := range p.slots {
+			slot.push.invalidate()
+			slot.push.activities = nil
 			if slot.serving != nil {
 				slot.serving()
 				slot.serving = nil
@@ -518,6 +523,8 @@ func (s *Server) removePhone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	removed := p.slots[idx]
+	removed.push.invalidate()
+	removed.push.activities = nil
 	if removed.serving != nil {
 		removed.serving()
 		removed.serving = nil

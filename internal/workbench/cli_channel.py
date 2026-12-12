@@ -14,6 +14,7 @@ import shutil
 import signal
 import socket
 import socketserver
+import stat
 import subprocess
 import sys
 import tempfile
@@ -427,6 +428,58 @@ def connection_for(session_id, config, states=None):
         if state.get("cli_id") == session_id and config_key(state.get("config")) == key:
             matches.append((name, state))
     return max(matches, key=lambda item: (terminal_status(item[1]) != "exited", live(item[1].get("channel_pid")), item[1].get("updated_at", 0)), default=("", {}))
+
+
+def push_states(targets):
+    """Probe only exact host-known connections; never discover or read transcripts."""
+    if not isinstance(targets, list) or len(targets) > 24:
+        raise ValueError("invalid push targets")
+    results = {}
+    for target in targets:
+        try:
+            connection = identifier(target["connection"])
+            session_id = identifier(target["cli_id"])
+            public_id = identifier(target["id"])
+            # Reject non-regular files before opening; these are atomic state
+            # files in the CLI service directory, not paths supplied by a phone.
+            path = ROOT / connection / "state.json"
+            if not stat.S_ISDIR(path.parent.lstat().st_mode) or not stat.S_ISREG(path.lstat().st_mode):
+                continue
+            flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+            with os.fdopen(os.open(path, flags), "rb") as stream:
+                if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                    continue
+                raw = stream.read((1 << 20) + 1)
+            if len(raw) > 1 << 20:
+                continue
+            state = json.loads(raw)
+            workspace, root = state.get("workspace", ""), target["root"]
+            if state.get("cli_id") != session_id or not workspace or not root or not workspace_within(os.path.normpath(workspace), os.path.normpath(root)):
+                continue
+            # Do not use terminal_status's legacy paused-process fallback:
+            # that can enumerate sessions outside the exact connection.
+            pid = state.get("pid")
+            running = not state.get("closed") and process_status(pid) == "running"
+            if running and os.name == "posix":
+                running = bool(state.get("pid_birth")) and state["pid_birth"] == process_birth(pid)
+            approval = (state.get("approvals") or [None])[0]
+            event = ""
+            if running and approval:
+                event = identifier(approval["id"])
+                name, since = "waiting", (state.get("push_waits") or {}).get(event)
+            elif running and (state.get("busy") or state.get("pending_send")):
+                name, since = "running", state.get("push_running_at")
+            elif approval or state.get("stopped") or state.get("busy") or state.get("pending_send"):
+                continue  # interrupted and user-stopped are not completions
+            elif state.get("account_failure"):
+                name, since = "error", state.get("push_error_at")
+            else:
+                name, since = "done", state.get("push_done_at")
+            if type(since) in (int, float) and 0 < since <= time.time() + 1:
+                results[public_id] = {"state": name, "since": since, "event": event}
+        except (OSError, ValueError, TypeError, KeyError, IndexError, OverflowError, AttributeError):
+            continue
+    return results
 
 
 def observed_status(config, session_id, status):
@@ -1001,6 +1054,10 @@ def hook(connection):
         if event == "SessionStart":
             state["closed"] = False
         if event in ("UserPromptSubmit", "PreToolUse"):
+            if event == "UserPromptSubmit" or not state.get("busy"):
+                state["push_running_at"] = state["updated_at"]
+                state.pop("push_done_at", None)
+                state.pop("push_error_at", None)
             state["busy"] = True
         if event == "UserPromptSubmit":
             state.pop("account_failure", None)
@@ -1013,12 +1070,15 @@ def hook(connection):
         own = event in ("Stop", "StopFailure") and state.get("pending_send") and delivered(payload, state["pending_send"])
         if event == "Stop" and (state.get("busy") or own) and not state.get("stopped") and not state.get("account_failure"):
             state["turn_done"] = state.get("turn_done", 0) + 1
+            state["push_done_at"] = state["updated_at"]
         if event in ("Stop", "StopFailure", "SessionEnd"):
             state["busy"] = False
             if own or event == "SessionEnd":
                 state.pop("pending_send", None)
             state.pop("display", None)
         if event == "StopFailure":
+            if not state.get("stopped") and (not state.get("pending_send") or own):
+                state["push_error_at"] = state["updated_at"]
             state["account_failure"] = payload.get("error", "unknown")
         if event == "SessionEnd":
             state["closed"] = True
@@ -1621,6 +1681,9 @@ def serve(connection):
                                 raise ValueError("这段会话已有消息正在处理，请等待后重试")
                             state.pop("stopped", None)
                             state["pending_send"] = request_id
+                            state["push_running_at"] = time.time()
+                            state.pop("push_done_at", None)
+                            state.pop("push_error_at", None)
                             requests[request_id] = digest
                             state.setdefault("sent", []).append({"id": request_id, "text": text})
                             # Persist admission before writing to the CLI. A lost
@@ -1642,6 +1705,9 @@ def serve(connection):
                         if state.get("resume_task"):
                             state["resume_task"] = False
                             state["busy"] = True
+                            state["push_running_at"] = time.time()
+                            state.pop("push_done_at", None)
+                            state.pop("push_error_at", None)
                             # Commit before notification; reconnecting must not
                             # inject the same continuation twice.
                             save(ROOT / connection / "state.json", state)
@@ -1699,7 +1765,12 @@ def serve(connection):
                     except ValueError:
                         arguments = {"preview": preview}
                     with state_file(connection) as state:
-                        state.setdefault("approvals", []).append({"id": str(uuid.uuid4()), "relay_id": params["request_id"],
+                        approval_id = str(uuid.uuid4())
+                        approvals = state.setdefault("approvals", [])
+                        observed = state.get("push_waits") or {}
+                        state["push_waits"] = {entry["id"]: observed[entry["id"]] for entry in approvals if entry["id"] in observed}
+                        state["push_waits"][approval_id] = time.time()
+                        approvals.append({"id": approval_id, "relay_id": params["request_id"],
                             "tool": params["tool_name"], "input": arguments, "preview": True})
                         state["updated_at"] = time.time()
                 elif "id" in message:
@@ -1732,6 +1803,8 @@ def main():
             return start_terminal(request, shell_umask) if os.name == "posix" else launch(request)
         if mode == "discover":
             result = discover(request)
+        elif mode == "push-state":
+            result = push_states(request)
         elif mode == "changes":
             config, session_id = request_session(request)
             path = session_transcript(config, session_id)

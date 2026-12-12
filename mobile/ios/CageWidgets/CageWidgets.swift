@@ -102,5 +102,6 @@ struct CageWidgetBundle: WidgetBundle {
     var body: some Widget {
         ComputerWidget()
         OverviewWidget()
+        CageLiveWidget()
     }
 }

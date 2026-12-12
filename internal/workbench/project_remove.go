@@ -175,6 +175,7 @@ func (s *Server) checkProjectFoldersIdle(ctx context.Context, folders []string, 
 }
 
 func (s *Server) detachProjectFolders(folders []string) {
+	s.revokePushActivities(func(target pushTarget) bool { return slices.Contains(folders, target.workspace) })
 	for _, folder := range folders {
 		s.mu.Lock()
 		share := s.projectShares[folder]

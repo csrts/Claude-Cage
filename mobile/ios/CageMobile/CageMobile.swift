@@ -36,7 +36,10 @@ final class DeviceWebBridge: NSObject, WKScriptMessageHandler {
         }
         guard model.showingWorkspace, model.selectedDeviceID == id else {return}
         switch action {
-        case "home": model.leaveWorkspace()
+        case "home": WidgetLinks.shared.endReview(); model.leaveWorkspace()
+        case "endReview":
+            guard !AppLock.shared.locked else {return}
+            WidgetLinks.shared.endReview()
         // The wide sidebar's computer menu and "other computers" list.
         case "select": if let target = body["id"] as? String, target != id {model.selectDevice(target)}
         case "pair": model.pairingRequested = true
@@ -164,10 +167,12 @@ final class ConnectionModel: ObservableObject {
         } catch { status = String(localized: "文件无效或临时邀请已过期，请重新导入。") }
     }
     func forget() {
+        let removed = trustedHostID
         do { try HostKeychain.forget(host: trusted) } catch { status = String(localized: "移除未完成，请解锁手机后重试。"); return }
         UserDefaults.standard.removeObject(forKey: trustKey)
         trusted = nil; imported = nil; invitation = nil; relay = UserDefaults.standard.string(forKey:"preferred-relay") ?? CMConnection.defaultRelay(); pin = ""
         hasSaved = false; needsTrust = false; verified = false; hasInvitation = false
+        if let removed {disconnectDevice(removed)}
         status = String(localized: "已忘记主机。")
     }
     func connect() {
@@ -310,7 +315,7 @@ final class ConnectionModel: ObservableObject {
     }
     private var didBackground = false
     private var lifecycleGeneration = 0
-    private func connectSavedHost(_ host: Host) {
+    func connectSavedHost(_ host: Host) {
         guard !connecting,
               let directory = Bundle.main.url(forResource: "mobile-ui", withExtension: nil) else {
             status = String(localized: "设备连接已失效，请重新连接。"); return
@@ -753,6 +758,7 @@ private struct SettingsScreen: View {
     @State private var picking = false
     @State private var confirmingForget = false
     @State private var width: CGFloat = 0
+    @State private var previewPush = false
 
     var body: some View {
         Form {
@@ -774,6 +780,11 @@ private struct SettingsScreen: View {
                 }
             }
             AppLockSection()
+            Section {
+                NavigationLink {
+                    CagePushSettings(center: .shared, model: model)
+                } label: {Label("通知", systemImage: "bell")}
+            }
             Section("电脑连接") {
                 Button("已归档会话", action: model.openArchivedSessions)
                     .disabled(model.selectedDevice == nil && !model.canConnect)
@@ -802,6 +813,10 @@ private struct SettingsScreen: View {
             }
             if !model.status.isEmpty {Section {Text(model.status).font(.footnote).foregroundStyle(.secondary)}}
         }.buttonStyle(.automatic).navigationTitle("设置").disabled(model.connecting)
+            #if targetEnvironment(simulator)
+            .onAppear {previewPush = CagePushPreview.args.contains("-pushsettings")}
+            .navigationDestination(isPresented: $previewPush) {CagePushSettings(center: .shared, model: model, preview: true)}
+            #endif
             // A readable column on iPad and the open iPhone Duo; the grouped background still fills the screen.
             .contentMargins(.horizontal, max(0, (width - 680) / 2), for: .scrollContent)
             .onGeometryChange(for: CGFloat.self, of: {$0.size.width}) {width = $0}
@@ -817,11 +832,17 @@ private struct SettingsScreen: View {
 
 @main
 struct CageMobileApp: App {
+    @UIApplicationDelegateAdaptor(CagePushDelegate.self) private var pushDelegate
+    @StateObject private var push = CagePushCenter.shared
+    @ObservedObject private var lock = AppLock.shared
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var model = ConnectionModel()
     @AppStorage("appearance-theme") private var theme = CageTheme.system
     @State private var showingSettings = false
     @State private var pairing = false
+    #if targetEnvironment(simulator)
+    @State private var startedPushFixture = false
+    #endif
 
     init() {
         CageLocale.applyTestOverrides()
@@ -863,11 +884,45 @@ struct CageMobileApp: App {
                 }
                 .cageShareInbox(model)
                 .cageWidgetLinks(model)
+                .onAppear {
+                    push.model = model
+                    push.scene(scenePhase)
+                    #if targetEnvironment(simulator)
+                    if CagePushPreview.args.contains("-pushsettings") {showingSettings = true}
+                    #endif
+                }
+                .onOpenURL {push.open($0)}
+                .onChange(of: push.reviewCount) {showingSettings = false; pairing = false}
+                .onChange(of: lock.locked) {_, locked in
+                    if !locked {push.processReview(); push.refresh()}
+                }
+                .onChange(of: model.devices.map(\.id)) {push.refresh()}
+                .onChange(of: model.connecting) {_, connecting in
+                    if !connecting {WidgetLinks.shared.process()}
+                }
+                .task(id: scenePhase) {
+                    #if targetEnvironment(simulator)
+                    if scenePhase == .active && CagePushPreview.enabled && !startedPushFixture {
+                        startedPushFixture = true
+                        // The app must be active (not still opening) for ActivityKit.
+                        await CagePushPreview.start()
+                    }
+                    #endif
+                    while scenePhase == .active && !Task.isCancelled {
+                        push.refresh()
+                        do {try await Task.sleep(for: .seconds(12))} catch {return}
+                    }
+                }
+                .sheet(isPresented: $push.intro, onDismiss: push.dismissIntro) {CagePushIntro(center: push)}
+                .alert("打开 Cage 查看会话", isPresented: $push.fallback) {
+                    Button("好", role: .cancel) {}
+                } message: {Text("请在 Cage 中连接配对电脑并查看当前请求。")}
                 .onChange(of: model.relay) {model.verified = false}
                 .onChange(of: model.pin) {model.verified = false}
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background {model.handleBackground()}
                     else if phase == .active {model.handleForeground()}
+                    push.scene(phase)
                 }
         }
     }
